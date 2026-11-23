@@ -99,6 +99,32 @@ def _read_toc(toc_path: str, hs, end, l_no: int) -> pd.DataFrame:
     return toc_format(toc, hs, end, l_no)
 
 
+def _read_pdf_toc(toc_path, hs, end, l_no, res, xlsx_path, checks) -> pd.DataFrame:
+    """
+    TOC drawn as a PDF: read it by its grid, save what was read as Excel
+    (PDF-TOC output: TOC, SELECTION TABLE and CHECK sheets) and add what the
+    reader assumed or could not read to TOC-CHECK.
+    """
+    from ..io.pdf_toc import (PdfTocError, check_rows, read_selection_table,
+                              to_toc_dataframe, write_selection_xlsx)
+    from ..io.preprocessor import normalize_toc_columns
+    try:
+        table = read_selection_table(toc_path)
+    except PdfTocError:
+        return _read_toc(toc_path, hs, end, l_no)        # plain PDF table, if any
+    res.paths['PDF-TOC'] = write_selection_xlsx(table, xlsx_path, os.path.basename(toc_path))
+    notes = [(f'page {p}', 'PDF page skipped', w) for p, w in table.pages_skipped]
+    notes += [(f'page {p}', 'PDF reading note', w) for p, w in table.warnings]
+    notes += [(w, 'PDF row problem', d) for w, d in check_rows(table)]
+    if table.mapping != 'header':
+        notes.append(('all pages', 'PDF columns ASSUMED',
+                      'header not readable: standard 22-column order used; check the PDF-TOC file'))
+    if notes:
+        checks.append(pd.DataFrame(notes, columns=['ROUTE', 'CHECK', 'DETAIL']).assign(SET='TOC PDF'))
+    logger.info('TOC from PDF: %d row(s), saved as %s', len(table.rows), xlsx_path)
+    return toc_format(normalize_toc_columns(to_toc_dataframe(table)), hs, end, l_no)
+
+
 def read_toc_preview(toc_path: str) -> pd.DataFrame:
     """Raw TOC columns (for home-signal auto-detect), raw or formatted file."""
     from ..core.constants import TOC_BLANK_COLS, TOC_INPUT_COLS
@@ -252,8 +278,13 @@ def run_dispensation(
     p = lambda tag, ext='.xlsx': os.path.join(save_dir, f'STN_{stn}{tag}-gen-_{t_str}{ext}')
 
     prog(0)
-    toc = _read_toc(toc_path, hs, end, l_no)
-    checks = [toc_data_checks(toc).assign(SET='TOC data')]
+    os.makedirs(save_dir, exist_ok=True)
+    checks = []
+    if toc_path.lower().endswith('.pdf'):
+        toc = _read_pdf_toc(toc_path, hs, end, l_no, res, p('PDF-TOC'), checks)
+    else:
+        toc = _read_toc(toc_path, hs, end, l_no)
+    checks.append(toc_data_checks(toc).assign(SET='TOC data'))
 
     if criss_cross:
         if extra_chainage:

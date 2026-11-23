@@ -243,7 +243,16 @@ def read_toc_file(path: str) -> pd.DataFrame:
     e = ext(path)
 
     if e == '.pdf':
-        df = _read_pdf_toc(path)
+        from .pdf_toc import PdfTocError, read_selection_table, to_toc_dataframe
+        try:
+            # selection table drawn with grid lines (CAD): read by the grid
+            df = to_toc_dataframe(read_selection_table(path))
+        except PdfTocError as grid_err:
+            logger.info('TOC PDF: %s; trying plain PDF tables', grid_err)
+            try:
+                df = _read_pdf_toc(path)
+            except ImportError:
+                raise grid_err
     else:
         logger.info("TOC Pass 1: Reading raw (header=None)...")
         if e in EXCEL_ENGINES:

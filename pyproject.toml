@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rax-logic"
-version = "3.2.2"
+version = "3.3.0"
 description = "Rax Logic – Railway Physical Progress Module (locking, criss-cross and dispensation)"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -16,6 +16,7 @@ dependencies = [
     "pandas>=2.0.0",
     "openpyxl>=3.1.0",
     "xlrd>=2.0.1",
+    "pdfminer.six>=20221105",     # TOC drawn as PDF (selection table)
 ]
 
 [project.optional-dependencies]
@@ -31,6 +32,7 @@ fast = [
     "python-calamine>=0.1.0",
     "odfpy>=1.4.1",
 ]
+# fallback for PDFs whose table has no drawn grid
 pdf = [
     "pdfplumber>=0.10.0",
 ]
@@ -39,6 +41,7 @@ dev = [
     "mypy>=1.10.0",
     "pytest>=8.0.0",
     "httpx>=0.27",
+    "reportlab>=4.0",             # draws test TOC PDFs
 ]
 all = [
     "rax-logic[gui,server,fast,pdf,dev]",
@@ -48,6 +51,7 @@ all = [
 rax-logic = "rax_disp_logic_optimised.cli.main:main"
 rax-server = "rax_disp_logic_optimised.server.__main__:main"
 rax-client = "rax_disp_logic_optimised.client.__main__:main"
+rax-toc-pdf = "rax_disp_logic_optimised.io.pdf_toc:main"
 
 [tool.setuptools.packages.find]
 include = ["rax_disp_logic_optimised*"]

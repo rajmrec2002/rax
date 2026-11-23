@@ -35,6 +35,34 @@ then runs `deploy/install.sh`. Press Enter to take the default in
 Copied on its own to a new machine, `setup.sh` offers to download the code
 with git. Run it as your normal user: it uses sudo only for the server parts.
 
+## TOC as a PDF drawing (selection table)
+
+Field 01 also takes the TOC as a PDF: the selection table as drawn in CAD,
+with SR NO … LOCKED ROUTES AND REMARKS. The app reads the table from the
+drawn grid lines, not from fixed positions, so paper size, scale, margins and
+page rotation do not matter. Each column's meaning comes from its header text
+(FROM, NORMAL, TRACK CIRCUITS, OV SET …), so a TOC with fewer columns, or
+with its columns in another order, is still read correctly.
+
+* **Desktop app:** choose the PDF in field 01, and the app offers to convert
+  it to Excel first. Or use **File → Convert TOC PDF to Excel…** (Ctrl+P),
+  which lets you pick the pages. The Excel goes into field 01, so check it
+  against the drawing before running.
+* **Command line:** `rax-toc-pdf UJN_TOC.pdf --pages 2-61 -o UJN_TOC.xlsx`
+* **Server / web page:** upload the PDF as the TOC. The run's outputs then
+  include `…PDF-TOC…xlsx`, and the reader's notes appear in TOC-CHECK.
+
+The Excel file has three sheets:
+
+| Sheet | Contents |
+|---|---|
+| TOC | this app's columns; it loads as field 01 |
+| SELECTION TABLE | every column as drawn, with its PDF page |
+| CHECK | pages skipped (cover, notes), rows joined across a page break, columns not recognised, and rows the app cannot use (no route button, no FROM, no route track circuits) |
+
+If no page's header can be read, the standard 22-column order is assumed.
+CHECK then says so in capitals.
+
 ## .deb packages (Ubuntu / Debian)
 
 Build installable packages once, then install them on any number of PCs with

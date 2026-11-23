@@ -1,5 +1,39 @@
 # Changes
 
+## 3.3.0 – TOC as a PDF drawing
+
+* **New: read the selection table from a vector PDF** (`io/pdf_toc.py`).
+  This started from a submitted converter script, reworked after review:
+  * Columns and rows come from the drawn grid, not from fixed page
+    coordinates. Columns are the lines that cross many row lines, which
+    ignores the page border, the title block and the short lines of grouped
+    headings. Rows are the lines that cross the SR NO column, so a route
+    drawn over several sub-rows stays one row.
+  * Each column's meaning comes from its header text. The first NORMAL /
+    REVERSE / TRACK CIRCUITS columns are the route's, the next ones the
+    overlap's. A TOC with fewer columns, or columns in another order, is
+    read correctly. The standard 22-column order is only assumed when no
+    header can be read, and that is reported.
+  * Text in any direction (upright, 90°, 270°) is read in order. Characters
+    drawn twice for bold are kept once. Whole words go to one cell, so text
+    running over a grid line is not cut in two.
+  * Cover and notes pages are skipped. Pages without a repeated header use
+    the columns of the page before. A row broken over a page end is joined
+    back. Everything assumed, joined or skipped is listed.
+  * Outputs: an Excel file with TOC, SELECTION TABLE and CHECK sheets.
+* **Where it is used:**
+  * Field 01 accepts the PDF; the desktop app offers to convert it to Excel
+    first.
+  * File → Convert TOC PDF to Excel… (Ctrl+P), with a page range.
+  * `rax-toc-pdf` on the command line.
+  * Server and web runs: a PDF TOC adds the PDF-TOC output and the TOC PDF
+    notes in TOC-CHECK.
+  * The old pdfplumber table reading stays as a fallback for PDFs with no
+    drawn grid.
+* `pdfminer.six` is now a core dependency (pure Python).
+* A run creates its output folder if it is missing.
+
+
 ## 3.2.2 – desktop app: no squeezed rows, Alt menu with settings
 
 * **Fixed: squeezed rows.** On a short window (or a wide, low screen) the

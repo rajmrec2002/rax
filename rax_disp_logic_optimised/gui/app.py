@@ -118,6 +118,7 @@ class _WorkerSignals(QObject):
     error    = Signal(str)
     success  = Signal()
     finished = Signal(dict)       # job status (local or server run)
+    pdf_done = Signal(object)     # (xlsx path, SelectionTable) or an error text
 
 
 class RaxLogicApp(QMainWindow):
@@ -142,6 +143,7 @@ class RaxLogicApp(QMainWindow):
             lambda: QMessageBox.information(self, 'Success',
                                             'Function completed successfully.'))
         self._wsig.finished.connect(self._job_finished)
+        self._wsig.pdf_done.connect(self._pdf_converted)
         self._wsig.error.connect(lambda _m: self._set_busy(False))
         self._job = None                  # (process, status_path) of a local run
         self._job_timer = QTimer(self)
@@ -567,6 +569,8 @@ class RaxLogicApp(QMainWindow):
         mb = self.menuBar()
         m = mb.addMenu('&File')
         self._act(m, '&Open TOC file…', self.get_toc_loc, 'Ctrl+O')
+        self._act(m, 'Convert TOC &PDF to Excel…', self.convert_pdf_dialog, 'Ctrl+P',
+                  'Read a selection table drawn as PDF into an Excel TOC you can check')
         self._act(m, 'Output &folder…', self.get_save_loc)
         self._act(m, '&Chainage file…', self.get_ch_loc)
         self._act(m, 'Corrected &VV square sheet…', self.get_vv_loc)
@@ -710,6 +714,7 @@ class RaxLogicApp(QMainWindow):
         QMessageBox.information(self, 'Keyboard shortcuts', (
             'Alt\tshow / hide the menu bar\n'
             'Ctrl+O\topen TOC file\n'
+            'Ctrl+P\tconvert a TOC PDF to Excel\n'
             'Ctrl+L\tload settings\n'
             'Ctrl+S\tsave settings\n'
             'Ctrl+G\tgenerate TOC\n'
@@ -737,6 +742,85 @@ class RaxLogicApp(QMainWindow):
             self.fp1 = os.path.abspath(f)
             self.lb_toc.setText(self.fp1)
             self.pb.setValue(2)
+            if f.lower().endswith('.pdf') and QMessageBox.question(
+                    self, 'TOC is a PDF',
+                    'This TOC is a PDF drawing.\n\nConvert it to Excel now so you can check '
+                    'what was read before running? (recommended)\n\n'
+                    'No = use the PDF as it is; it is read the same way when you run, and the '
+                    'Excel is saved with the outputs (PDF-TOC).') == QMessageBox.StandardButton.Yes:
+                self._start_pdf_convert(self.fp1, self._pdf_out_path(self.fp1), '')
+
+    # ── TOC PDF → Excel ───────────────────────────────────────────────────
+
+    def _pdf_out_path(self, pdf: str) -> str:
+        out = os.path.splitext(pdf)[0] + '_TOC.xlsx'
+        if os.access(os.path.dirname(out) or '.', os.W_OK):
+            return out
+        base = self.save_dir or _SETTINGS_DIR
+        os.makedirs(base, exist_ok=True)
+        return os.path.join(base, os.path.basename(out))
+
+    def convert_pdf_dialog(self):
+        pdf, _ = QFileDialog.getOpenFileName(self, 'TOC drawn as PDF', os.path.dirname(self.fp1),
+                                             'PDF files (*.pdf)')
+        if not pdf:
+            return
+        pages, ok = QInputDialog.getText(
+            self, 'Pages', 'Pages to read, e.g. 2-61\n(blank = all; pages without a table, '
+            'such as the cover, are skipped)')
+        if not ok:
+            return
+        out, _ = QFileDialog.getSaveFileName(self, 'Save the Excel TOC as',
+                                             self._pdf_out_path(pdf), 'Excel files (*.xlsx)')
+        if out:
+            self._start_pdf_convert(pdf, out if out.lower().endswith('.xlsx') else out + '.xlsx',
+                                    pages.strip())
+
+    def _start_pdf_convert(self, pdf: str, out: str, pages: str):
+        from ..io.pdf_toc import convert
+        self._set_busy(True)
+        self.btn_stop.setEnabled(False)
+        self.pb.setValue(0)
+
+        def work():
+            try:
+                res = convert(pdf, out, pages or None,
+                              lambda i, n: self._wsig.pb_value.emit(100.0 * i / max(n, 1)))
+                self._wsig.pdf_done.emit(res)
+            except Exception as e:
+                debug_print(f'[ERROR] PDF convert: {e}\n{traceback.format_exc()}')
+                self._wsig.pdf_done.emit(f'{type(e).__name__}: {e}')
+        threading.Thread(target=work, daemon=True).start()
+
+    @Slot(object)
+    def _pdf_converted(self, res):
+        from ..io.pdf_toc import _ranges, check_rows
+        self._set_busy(False)
+        if isinstance(res, str):
+            self.pb.setValue(0)
+            QMessageBox.critical(self, 'TOC PDF', f'Could not read the TOC from the PDF:\n\n{res}')
+            return
+        out, t = res
+        self.pb.setValue(100)
+        self.fp1 = out
+        self.lb_toc.setText(out)
+        probs = check_rows(t)
+        how = ('read from the header of each page' if t.mapping == 'header' else
+               'ASSUMED (standard 22-column order; the header could not be read)')
+        msg = (f'{len(t.rows)} route(s) read from page(s) {_ranges(t.pages_read)}.\n'
+               f'Column meaning: {how}.\n')
+        if t.pages_skipped:
+            msg += f'Pages skipped (no table): {_ranges([p for p, _ in t.pages_skipped])}.\n'
+        if t.warnings or probs:
+            msg += f'{len(t.warnings)} note(s) and {len(probs)} row problem(s): see the CHECK sheet.\n'
+        msg += f'\nSaved as {out}\nand put in field 01. Check it against the drawing before running.'
+        box = QMessageBox(QMessageBox.Icon.Warning if (probs or t.mapping != 'header')
+                          else QMessageBox.Icon.Information, 'TOC PDF converted', msg, parent=self)
+        open_btn = box.addButton('Open Excel', QMessageBox.ButtonRole.ActionRole)
+        box.addButton(QMessageBox.StandardButton.Ok)
+        box.exec()
+        if box.clickedButton() is open_btn:
+            self.open_file(out)
 
     def get_ch_loc(self):
         f, _ = QFileDialog.getOpenFileName(self, 'Select Chainage file', '', _FILE_FILTER)

@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S-99 Bindings</title>
+<link rel="icon" href="/assets/app_icon.png">
+<style>
+  :root {
+    --bg: #f1f5f9; --panel: #ffffff; --fg: #1e293b; --muted: #64748b; --line: #d5dde8;
+    --hdr: #1e3a5f; --h1: #1e3a5f; --h2: #1d4f8a; --h3: #0f6657; --h4: #3b1f6e;
+    --pri: #2563eb; --run: #15803d; --warn: #b45309; --err: #dc2626;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { background: var(--hdr); color: #f8fafc; display: flex; align-items: center; gap: 12px; padding: 8px 16px; }
+  header img { width: 44px; height: 44px; }
+  header h1 { margin: 0; font-size: 20px; }
+  header p { margin: 0; color: #94a3b8; }
+  header .grow { flex: 1; }
+  nav.tabs { display: flex; gap: 2px; background: var(--hdr); padding: 0 16px; }
+  nav.tabs a { color: #cbd5e1; text-decoration: none; padding: 6px 12px; border-radius: 4px 4px 0 0; font-weight: 600; }
+  nav.tabs a.on { background: var(--bg); color: var(--fg); }
+  main { max-width: 1100px; margin: 0 auto; padding: 10px 16px 40px; }
+  .card { background: var(--panel); border: 1px solid var(--line); margin-top: 10px; }
+  .card > h2 { margin: 0; padding: 5px 10px; color: #fff; font-size: 15px; }
+  .card .body { padding: 8px 10px; }
+  .grid { display: grid; grid-template-columns: 36px 240px 1fr; gap: 6px 8px; align-items: center; }
+  .grid .n { color: var(--pri); font-weight: bold; text-align: right; }
+  input[type=text], input[type=number], input[type=password], select {
+    width: 100%; padding: 4px 6px; border: 1px solid #b8c4d4; border-radius: 3px; font: inherit; background: #fff; color: var(--fg); }
+  button { font: inherit; font-weight: bold; border: 1px solid transparent; border-radius: 3px; padding: 4px 10px;
+           cursor: pointer; background: #e8edf3; color: var(--fg); }
+  button:hover { border-color: #94a3b8; }
+  button.run { background: var(--run); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+  .hint { color: var(--muted); font-size: 12px; }
+  .msg { margin-top: 6px; padding: 6px 8px; border-radius: 3px; display: none; white-space: pre-wrap; }
+  .msg.err { display: block; background: #fee2e2; color: #7f1d1d; }
+  .msg.ok { display: block; background: #dcfce7; color: #14532d; }
+  .msg.info { display: block; background: #fef3c7; color: #78350f; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .files a { display: inline-block; margin: 1px 8px 1px 0; font-size: 12px; }
+  .tablewrap { overflow-x: auto; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; align-items: start; }
+  @media (max-width: 700px) {
+    .grid { grid-template-columns: 28px 1fr; }
+    .grid > :nth-child(3n) { grid-column: 1 / -1; }
+    header p { display: none; }
+    header { flex-wrap: wrap; }
+    #login { flex-basis: 100%; }
+    #loginform { width: 100%; }
+    #loginform input { flex: 1 1 0; min-width: 0; width: 0 !important; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <img src="/assets/app_icon.png" alt="">
+  <div class="grow">
+    <h1>S-99 Bindings</h1>
+    <p>Data-logger bits → gears, relay roles, layout and fault-rule coverage (IRS: S: 99) – server v{{VERSION}}</p>
+  </div>
+  <div id="login" style="display:none">
+    <form id="loginform" autocomplete="on" style="display:flex;gap:6px;align-items:center">
+      <input type="text" id="uid" name="username" placeholder="Login ID" autocomplete="username" style="width:110px">
+      <input type="password" id="pw" name="password" placeholder="Password" autocomplete="current-password" style="width:130px">
+      <button type="submit">Log in</button>
+    </form>
+    <div id="whobox" style="display:none;gap:8px;align-items:center">
+      <span id="who"></span><button type="button" id="logoutbtn">Log out</button>
+    </div>
+  </div>
+</header>
+<nav class="tabs"><a href="/">Dispensation</a><a href="/bindings" class="on">S-99 Bindings</a></nav>
+<main>
+<form id="f" autocomplete="off">
+  <div class="card"><h2 style="background:var(--h1)">Contact sheet</h2><div class="body">
+    <div class="grid">
+      <span class="n">01</span><label for="contacts">Contact sheet</label>
+      <input type="file" id="contacts" accept=".xlsx,.xlsm,.xls,.csv">
+      <span></span><span></span>
+      <span class="hint">The fault generator workbook (.xlsx), its All_Raw_Contacts sheet saved as .csv, or one logger's contact list.
+        It is read once; the locations and loggers in it are listed below.</span>
+      <span class="n">02</span><label for="station">Location / data logger</label>
+      <select id="station" disabled><option>Choose the contact sheet first</option></select>
+    </div>
+    <div id="upmsg" class="msg"></div>
+  </div></div>
+
+  <div class="card"><h2 style="background:var(--h2)">Mini diagram and corrections</h2><div class="body">
+    <div class="grid">
+      <span class="n">03</span><label for="sip">Mini diagram / SIP (PDF)</label>
+      <input type="file" id="sip" accept=".pdf">
+      <span></span><span></span>
+      <span class="hint">The station's mini diagram as drawn in CAD (a vector PDF, not a scan). Lines, track circuits, points,
+        crossovers, signals, the CH table and the routes are read from it.</span>
+      <span class="n">04</span><label for="page">Page with the yard</label>
+      <input type="number" id="page" min="1" value="1" style="max-width:90px">
+      <span class="n">05</span><label for="templates">Fault templates (optional)</label>
+      <input type="file" id="templates" accept=".xlsx,.xlsm,.csv">
+      <span></span><span></span>
+      <span class="hint">The Fault_Templates sheet; if left out, the generator workbook's own sheet is used, else the built-in S-99 list.</span>
+      <span class="n">06</span><label for="overrides">Engineer corrections (optional)</label>
+      <input type="file" id="overrides" accept=".csv">
+      <span></span><span></span>
+      <span class="hint">The *_overrides_ASK.csv of an earlier run with the gear / role corrected (bit, gear, gear_type, role, confidence,
+        true_when, note). Corrections win over the automatic reading.</span>
+    </div>
+    <div class="row" style="margin-left:44px">
+      <button type="submit" class="run" id="runbtn">Build bindings</button>
+    </div>
+    <div id="msg" class="msg"></div>
+  </div></div>
+</form>
+
+<div class="card" id="rescard" style="display:none"><h2 style="background:var(--h3)">Result</h2><div class="body" id="result"></div></div>
+
+<div class="card"><h2 style="background:var(--hdr)">Runs</h2><div class="body tablewrap">
+  <table><thead><tr><th>Station</th><th>Built</th><th class="num">Bits</th><th class="num">Rules armed</th><th>Outputs</th><th></th></tr></thead>
+  <tbody id="runs"><tr><td colspan="6" class="hint">No runs yet.</td></tr></tbody></table>
+</div></div>
+</main>
+
+<script>
+const LOGIN = {{LOGIN}};
+const $ = id => document.getElementById(id);
+let session = '';
+try { session = localStorage.getItem('raxSession') || ''; } catch (e) {}
+function setSession(tok, who) {
+  session = tok || '';
+  try { tok ? localStorage.setItem('raxSession', tok) : localStorage.removeItem('raxSession'); } catch (e) {}
+  showLogin(who);
+}
+function showLogin(who) {
+  if (!LOGIN) return;
+  $('login').style.display = '';
+  $('loginform').style.display = session ? 'none' : 'flex';
+  $('whobox').style.display = session ? 'flex' : 'none';
+  if (who) $('who').textContent = who;
+}
+const hdrs = () => LOGIN && session ? { 'Authorization': 'Bearer ' + session } : {};
+const q = () => LOGIN && session ? '?token=' + encodeURIComponent(session) : '';
+function show(el, kind, text) { el.className = 'msg ' + kind; el.textContent = text; }
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+async function api(path, opts = {}) {
+  opts.headers = Object.assign({}, opts.headers || {}, hdrs());
+  if (LOGIN && !session) throw new Error('Log in first (login ID and password, top right).');
+  const r = await fetch(path, opts);
+  if (r.status === 401 && LOGIN) { setSession('', ''); }
+  if (!r.ok) {
+    let d = r.statusText;
+    try { const j = await r.json(); d = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail); } catch (e) {}
+    throw new Error(d);
+  }
+  return r.status === 204 ? null : r.json();
+}
+if (LOGIN) {
+  try { $('uid').value = localStorage.getItem('raxUid') || ''; } catch (e) {}
+  showLogin();
+  $('loginform').onsubmit = async ev => {
+    ev.preventDefault();
+    const fd = new FormData(); fd.append('uid', $('uid').value.trim()); fd.append('password', $('pw').value);
+    try {
+      const r = await fetch('/api/login', { method: 'POST', body: fd });
+      const j = await r.json();
+      if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : 'Login failed');
+      $('pw').value = '';
+      try { localStorage.setItem('raxUid', j.uid); } catch (e) {}
+      setSession(j.token, j.uid + (j.name ? ' (' + j.name + ')' : ''));
+      refresh();
+    } catch (e) { show($('msg'), 'err', e.message); }
+  };
+  $('logoutbtn').onclick = async () => {
+    try { await fetch('/api/logout', { method: 'POST', headers: hdrs() }); } catch (e) {}
+    setSession('', ''); refresh();
+  };
+  if (session) fetch('/api/me', { headers: hdrs() }).then(r => r.ok ? r.json() : null)
+    .then(w => w ? showLogin(w.uid ? w.uid + (w.name ? ' (' + w.name + ')' : '') : w.name) : setSession('', ''))
+    .catch(() => {});
+}
+
+let upload = '';
+$('contacts').onchange = async () => {
+  const file = $('contacts').files[0];
+  if (!file) return;
+  const fd = new FormData(); fd.append('contacts', file);
+  const sel = $('station');
+  sel.disabled = true; sel.innerHTML = '<option>Reading…</option>';
+  show($('upmsg'), 'info', 'Reading ' + file.name + '…');
+  try {
+    const r = await api('/api/bindings/stations', { method: 'POST', body: fd });
+    upload = r.upload;
+    const live = r.stations.filter(s => s.live > 0);
+    sel.innerHTML = live.map(s => '<option value="' + esc(s.location) + '|' + esc(s.dl) + '">' + esc(s.location) +
+      ' – DL ' + esc(s.dl) + ' (' + s.live + ' live of ' + s.bits + ')</option>').join('');
+    if (live.length) sel.selectedIndex = live.indexOf(live.reduce((a, b) => b.live > a.live ? b : a));
+    sel.disabled = !live.length;
+    show($('upmsg'), live.length ? 'ok' : 'err', live.length ? live.length + ' location(s) with live bits.' : 'No live bits found in this file.');
+  } catch (e) { sel.innerHTML = '<option>—</option>'; show($('upmsg'), 'err', e.message); }
+};
+
+$('f').onsubmit = async ev => {
+  ev.preventDefault();
+  if (!upload) return show($('msg'), 'err', 'Choose the contact sheet first (field 01).');
+  if (!$('sip').files[0] && !confirm('No mini diagram: layout rules will stay as NEEDS LAYOUT. Build anyway?')) return;
+  const [station, dl] = $('station').value.split('|');
+  const fd = new FormData();
+  fd.append('upload', upload); fd.append('station', station); fd.append('dl', dl || '');
+  fd.append('page', $('page').value || '1');
+  for (const k of ['sip', 'templates', 'overrides']) if ($(k).files[0]) fd.append(k, $(k).files[0]);
+  $('runbtn').disabled = true;
+  show($('msg'), 'info', 'Building the bindings for ' + station + '…');
+  try {
+    const r = await api('/api/bindings/run', { method: 'POST', body: fd });
+    show($('msg'), 'ok', 'Done: ' + r.bindings + ' bindings, ' + r.routes + ' routes, ' + r.issues + ' issues.');
+    showResult(r); refresh();
+  } catch (e) { show($('msg'), 'err', e.message); }
+  finally { $('runbtn').disabled = false; }
+};
+
+const STATUS = ['ARMED', 'ARMED WITH STAND-IN', 'NEEDS DECISION', 'NEEDS LAYOUT', 'NEEDS TRACK LENGTH', 'MISSING BITS',
+                'NOT ON LOGGER', 'ZONAL DECISION', 'NOT APPLICABLE'];
+function links(r) {
+  const base = '/api/bindings/runs/' + r.id;
+  return '<a href="' + base + '/download' + q() + '"><b>All outputs (zip)</b></a><br>' +
+    (r.files || []).map(f => '<a href="' + base + '/files/' + encodeURIComponent(f) + q() + '">' + esc(f) + '</a>').join('');
+}
+function showResult(r) {
+  $('rescard').style.display = '';
+  const conf = ['EXACT', 'INFERRED', 'ASK'].map(k => '<tr><td>' + k + '</td><td class="num">' + (r.confidence[k] || 0) + '</td></tr>').join('');
+  const st = STATUS.map(k => '<tr><td>' + k + '</td><td class="num">' + (r.status[k] || 0) + '</td></tr>').join('');
+  $('result').innerHTML =
+    '<p><b>' + esc(r.station) + '</b> · DL ' + esc(r.dl) + ' · ' + r.live + ' live bits · ' + r.gears + ' gears · ' + r.routes + ' routes</p>' +
+    '<div class="stats"><table><thead><tr><th>Bindings</th><th class="num">' + r.bindings + '</th></tr></thead><tbody>' + conf + '</tbody></table>' +
+    '<table><thead><tr><th>Gear × S-99 fault pairs</th><th class="num">' + r.coverage + '</th></tr></thead><tbody>' + st + '</tbody></table></div>' +
+    (r.warnings.length ? '<p class="hint">Reader notes: ' + r.warnings.map(esc).join(' · ') + '</p>' : '') +
+    '<p class="files">' + links(r) + '</p>' +
+    '<p class="hint">Check the ASK rows in the workbook; correct them in the *_overrides_ASK.csv and run again with it in field 06. ' +
+    'The *_binding_pack.json is what the fault board loads.</p>';
+}
+window.del = async id => {
+  if (!confirm('Delete this run and its outputs?')) return;
+  try { await api('/api/bindings/runs/' + id, { method: 'DELETE' }); } catch (e) { alert(e.message); }
+  refresh();
+};
+async function refresh() {
+  let rows;
+  try { rows = await api('/api/bindings/runs?limit=30'); } catch (e) {
+    $('runs').innerHTML = '<tr><td colspan="6" class="hint">' + esc(e.message) + '</td></tr>'; return;
+  }
+  if (!rows.length) { $('runs').innerHTML = '<tr><td colspan="6" class="hint">No runs yet.</td></tr>'; return; }
+  $('runs').innerHTML = rows.map(r => '<tr><td><b>' + esc(r.station) + '</b><br><span class="hint">DL ' + esc(r.dl) + '</span></td>' +
+    '<td>' + esc(new Date(r.created * 1000).toLocaleString()) + '</td>' +
+    '<td class="num">' + r.live + '</td><td class="num">' + ((r.status || {}).ARMED || 0) + ' of ' + r.coverage + '</td>' +
+    '<td class="files">' + links(r) + '</td><td><button onclick="del(\'' + esc(r.id) + '\')">Delete</button></td></tr>').join('');
+}
+refresh();
+</script>
+</body>
+</html>

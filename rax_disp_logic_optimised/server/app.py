@@ -14,6 +14,7 @@ FastAPI application: web page at /, REST API under /api.
     POST   /api/login                       form: uid, password -> session token
     POST   /api/logout
     GET    /api/me                          who is logged in
+    /bindings, /api/bindings/...            S-99 bit bindings (see bindings_api.py)
 
 Login: once the administrator has created user accounts (rax-server user
 add), every /api call except health and login needs
@@ -271,5 +272,8 @@ def create_app(cfg: Optional[ServerConfig] = None) -> FastAPI:
         except Exception as e:
             raise HTTPException(400, f'Could not read the TOC: {type(e).__name__}: {e}')
         return {'groups': groups}
+
+    from .bindings_api import register as register_bindings
+    register_bindings(app, cfg, auth, read_upload, __version__, login_required)
 
     return app

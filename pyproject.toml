@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rax-logic"
-version = "3.3.0"
+version = "3.4.0"
 description = "Rax Logic – Railway Physical Progress Module (locking, criss-cross and dispensation)"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -52,6 +52,7 @@ rax-logic = "rax_disp_logic_optimised.cli.main:main"
 rax-server = "rax_disp_logic_optimised.server.__main__:main"
 rax-client = "rax_disp_logic_optimised.client.__main__:main"
 rax-toc-pdf = "rax_disp_logic_optimised.io.pdf_toc:main"
+rax-bindings = "rax_disp_logic_optimised.bindings.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["rax_disp_logic_optimised*"]

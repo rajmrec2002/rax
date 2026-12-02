@@ -20,6 +20,9 @@
   header h1 { margin: 0; font-size: 20px; }
   header p { margin: 0; color: #94a3b8; }
   header .grow { flex: 1; }
+  nav.tabs { display: flex; gap: 2px; background: var(--hdr); padding: 0 16px; }
+  nav.tabs a { color: #cbd5e1; text-decoration: none; padding: 6px 12px; border-radius: 4px 4px 0 0; font-weight: 600; }
+  nav.tabs a.on { background: var(--bg); color: var(--fg); }
   main { max-width: 1100px; margin: 0 auto; padding: 10px 16px 40px; }
   .card { background: var(--panel); border: 1px solid var(--line); margin-top: 10px; }
   .card > h2 { margin: 0; padding: 5px 10px; color: #fff; font-size: 15px; }
@@ -84,6 +87,7 @@
     </div>
   </div>
 </header>
+<nav class="tabs"><a href="/" class="on">Dispensation</a><a href="/bindings">S-99 Bindings</a></nav>
 <main>
 <form id="f" autocomplete="off">
   <div class="card"><h2 style="background:var(--h1)">File Selection</h2><div class="body grid">

@@ -1,5 +1,36 @@
 # Changes
 
+## 3.4.0 – S-99 bindings from the contact sheet and the mini diagram
+
+* **New: "S-99 Bindings" tab on the server web page** (`/bindings`), next to
+  Dispensation, and the `rax-bindings` command. They tie each data-logger bit to
+  a gear and an IRS: S: 99 relay role, so a fault board can raise faults from
+  the bits (through the logger API) instead of reading fault-message text.
+  * Upload the contact sheet: the fault generator workbook (.xlsx), its
+    All_Raw_Contacts sheet as .csv, or one logger's list. Its locations and
+    loggers are listed to choose from. Columns are found by header text.
+  * Upload the station's mini diagram / SIP (vector PDF). Lines, track
+    circuits and their order, points and crossovers, signals (which way they
+    read, track in rear, first and second track ahead), the CH table and the
+    routes (with points normal / reverse) are read from the drawing. Nothing
+    depends on paper size or scale.
+  * Each binding is EXACT, INFERRED or ASK. ASK rows go to
+    `*_overrides_ASK.csv`; corrected and sent back in field 06, they win over
+    the automatic reading.
+  * Every S-99 fault rule that applies to each gear gets a status: ARMED,
+    ARMED WITH STAND-IN, NEEDS DECISION, NEEDS LAYOUT, MISSING BITS ...
+  * Outputs: `*_S99_bindings.xlsx` (Summary, Bindings, Coverage, Issues,
+    Gears, Tracks, Signals, Routes, with engineer-check dropdowns) and
+    `*_binding_pack.json` (format `rax-s99-binding-pack` v1, with the source
+    files' SHA-256), which is what a fault board loads.
+* The new code is in its own package (`bindings/`) and API module
+  (`server/bindings_api.py`). Its files are kept under
+  `<data_dir>/bindings/`, apart from the jobs, and removed after keep_days.
+  Dispensation jobs, the desktop app and the command-line client are
+  unchanged.
+* Tests use a made-up station drawn by the test itself; no real station's
+  contact sheet or drawing is in the repository.
+
 ## 3.3.0 – TOC as a PDF drawing
 
 * **New: read the selection table from a vector PDF** (`io/pdf_toc.py`).

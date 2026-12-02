@@ -63,6 +63,41 @@ The Excel file has three sheets:
 If no page's header can be read, the standard 22-column order is assumed.
 CHECK then says so in capitals.
 
+## S-99 bindings (contact sheet + mini diagram)
+
+The server's web page has a second tab, **S-99 Bindings**
+(`http://<server>:8765/bindings`). It turns a station's data-logger contact
+sheet and its mini diagram into a *binding pack*: each bit tied to a gear and
+its IRS: S: 99 relay role, the station layout, and which S-99 fault rules can
+run from the bits. A fault board can then work faults out from the input bits
+instead of reading fault-message text.
+
+1. **Contact sheet** – the fault generator workbook (.xlsx), its
+   All_Raw_Contacts sheet saved as .csv, or one logger's contact list. Pick
+   the location / data logger from the list it shows.
+2. **Mini diagram** – the station's SIP as a vector PDF (not a scan). Tracks,
+   points, crossovers, signals, the CH table and the routes are read from it.
+3. Optional: the Fault_Templates sheet, and your corrections (below).
+4. **Build bindings**, then download the outputs:
+
+| File | Contents |
+|---|---|
+| `STN_DLn_S99_bindings.xlsx` | Summary, Bindings (EXACT / INFERRED / ASK, with a check column), Coverage (each gear × S-99 fault: ARMED, NEEDS LAYOUT, MISSING BITS …), Issues, Gears, Tracks, Signals, Routes |
+| `STN_DLn_binding_pack.json` | the same for a program: format `rax-s99-binding-pack` v1 |
+| `STN_DLn_overrides_ASK.csv` | the bits the app could not decide: fill in gear / role, then run again with it as *Engineer corrections* |
+
+Command line, same result:
+
+```bash
+rax-bindings contacts.xlsx --list
+rax-bindings contacts.xlsx --station TST --sip TST_SIP.pdf -o out/
+rax-bindings contacts.xlsx --station TST --sip TST_SIP.pdf --overrides TST_DL5_overrides_ASK.csv -o out/
+```
+
+Station contact sheets and drawings are not kept in this repository; on the
+server they stay under `<data_dir>/bindings/` and are removed after
+`keep_days`, like the jobs.
+
 ## .deb packages (Ubuntu / Debian)
 
 Build installable packages once, then install them on any number of PCs with
@@ -256,7 +291,7 @@ app no longer leaves gaps silently:
 
 ```bash
 pip install -e ".[all]"
-make test          # 49 tests
+make test          # 113 tests
 make server        # http://127.0.0.1:8765
 make run           # desktop app
 ```

@@ -56,6 +56,13 @@ def test_sip_on_another_paper_size(tmp_path):
     assert {(r.frm, r.to) for r in read_sip(p).routes} == {(f, t) for f, t, _, _ in EXPECTED_ROUTES}
 
 
+def test_sip_signal_on_line_without_tracks(tmp_path):
+    p = str(tmp_path / 'strip.pdf')
+    make_sip(p, strip=True)                  # used to stop with IndexError in the route search
+    lay = read_sip(p)
+    assert '7' in lay.signals and {(r.frm, r.to) for r in lay.routes} >= {(f, t) for f, t, _, _ in EXPECTED_ROUTES}
+
+
 def test_contacts_and_classify(station):
     cs = read_contacts(station[1])
     assert {(s['location'], s['dl'], s['live']) for s in list_stations(station[1])} == {('TST', '5', 32), ('OTH', '7', 1)}

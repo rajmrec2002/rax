@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Station Movements</title>
+<link rel="icon" href="/assets/app_icon.png">
+<style>
+  :root {
+    --bg: #f1f5f9; --panel: #ffffff; --fg: #1e293b; --muted: #64748b; --line: #d5dde8;
+    --hdr: #1e3a5f; --h1: #1e3a5f; --h2: #1d4f8a; --h3: #0f6657; --h4: #3b1f6e;
+    --pri: #2563eb; --run: #15803d; --warn: #b45309; --err: #dc2626;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { background: var(--hdr); color: #f8fafc; display: flex; align-items: center; gap: 12px; padding: 8px 16px; }
+  header img { width: 44px; height: 44px; }
+  header h1 { margin: 0; font-size: 20px; }
+  header p { margin: 0; color: #94a3b8; }
+  header .grow { flex: 1; }
+  nav.tabs { display: flex; gap: 2px; background: var(--hdr); padding: 0 16px; }
+  nav.tabs a { color: #cbd5e1; text-decoration: none; padding: 6px 12px; border-radius: 4px 4px 0 0; font-weight: 600; }
+  nav.tabs a.on { background: var(--bg); color: var(--fg); }
+  main { max-width: 1100px; margin: 0 auto; padding: 10px 16px 40px; }
+  .card { background: var(--panel); border: 1px solid var(--line); margin-top: 10px; }
+  .card > h2 { margin: 0; padding: 5px 10px; color: #fff; font-size: 15px; }
+  .card .body { padding: 8px 10px; }
+  .grid { display: grid; grid-template-columns: 36px 240px 1fr; gap: 6px 8px; align-items: center; }
+  .grid .n { color: var(--pri); font-weight: bold; text-align: right; }
+  input[type=text], input[type=number], input[type=password], select {
+    width: 100%; padding: 4px 6px; border: 1px solid #b8c4d4; border-radius: 3px; font: inherit; background: #fff; color: var(--fg); }
+  button { font: inherit; font-weight: bold; border: 1px solid transparent; border-radius: 3px; padding: 4px 10px;
+           cursor: pointer; background: #e8edf3; color: var(--fg); }
+  button:hover { border-color: #94a3b8; }
+  button.run { background: var(--run); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+  .hint { color: var(--muted); font-size: 12px; }
+  .msg { margin-top: 6px; padding: 6px 8px; border-radius: 3px; display: none; white-space: pre-wrap; }
+  .msg.err { display: block; background: #fee2e2; color: #7f1d1d; }
+  .msg.ok { display: block; background: #dcfce7; color: #14532d; }
+  .msg.info { display: block; background: #fef3c7; color: #78350f; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .files a { display: inline-block; margin: 1px 8px 1px 0; font-size: 12px; }
+  .tablewrap { overflow-x: auto; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; align-items: start; }
+  @media (max-width: 700px) {
+    .grid { grid-template-columns: 28px 1fr; }
+    .grid > :nth-child(3n) { grid-column: 1 / -1; }
+    header p { display: none; }
+    header { flex-wrap: wrap; }
+    #login { flex-basis: 100%; }
+    #loginform { width: 100%; }
+    #loginform input { flex: 1 1 0; min-width: 0; width: 0 !important; }
+  }
+  .src { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 6px; }
+  .src label { display: flex; gap: 5px; align-items: center; font-weight: 600; }
+  .warnbox { background: #fef3c7; color: #78350f; padding: 6px 8px; border-radius: 3px; margin-top: 6px; }
+  ul.tight { margin: 4px 0 0 18px; padding: 0; }
+</style>
+</head>
+<body>
+<header>
+  <img src="/assets/app_icon.png" alt="">
+  <div class="grow">
+    <h1>Movements</h1>
+    <p>SIP / mini diagram → station model with chainage → every movement and which can run together – server v{{VERSION}}</p>
+  </div>
+  <div id="login" style="display:none">
+    <form id="loginform" autocomplete="on" style="display:flex;gap:6px;align-items:center">
+      <input type="text" id="uid" name="username" placeholder="Login ID" autocomplete="username" style="width:110px">
+      <input type="password" id="pw" name="password" placeholder="Password" autocomplete="current-password" style="width:130px">
+      <button type="submit">Log in</button>
+    </form>
+    <div id="whobox" style="display:none;gap:8px;align-items:center">
+      <span id="who"></span><button type="button" id="logoutbtn">Log out</button>
+    </div>
+  </div>
+</header>
+<nav class="tabs"><a href="/">Dispensation</a><a href="/movements" class="on">Movements</a><a href="/bindings">S-99 Bindings</a></nav>
+<main>
+<form id="f" autocomplete="off">
+  <div class="card"><h2 style="background:var(--h1)">Station drawing</h2><div class="body">
+    <div class="src">
+      <label><input type="radio" name="source" value="mini" checked> Mini diagram (vector PDF)</label>
+      <label><input type="radio" name="source" value="model"> Station model (JSON, corrected)</label>
+      <label><input type="radio" name="source" value="sip" id="srcsip"> Scanned SIP – read by Claude</label>
+    </div>
+    <div class="grid">
+      <span class="n">01</span><label for="pdf" id="pdflabel">Mini diagram (PDF)</label>
+      <input type="file" id="pdf" accept=".pdf">
+      <span class="n">02</span><label for="page">Page</label>
+      <input type="number" id="page" min="1" value="1" style="max-width:90px">
+      <span class="n">03</span><label for="model">Station model (JSON)</label>
+      <input type="file" id="model" accept=".json">
+      <span></span><span></span>
+      <span class="hint">The *_model.json of an earlier run, with signals, overlaps or stop boards corrected. Its positions,
+        overlaps and route arrows are used as they are.</span>
+      <span class="n">04</span><label for="chainage">Chainage (optional)</label>
+      <input type="file" id="chainage" accept=".csv,.xlsx,.xls">
+      <span></span><span></span>
+      <span class="hint">GR_NO, GR_CH – the dispensation app's chainage file (e.g. made from the SIP): signals and PTnnn points.</span>
+      <span class="n">05</span><label for="station">Station name</label>
+      <input type="text" id="station" placeholder="as on the drawing">
+    </div>
+    <div id="aibox" class="warnbox" style="display:none"></div>
+    <div class="row" style="margin-left:44px">
+      <button type="submit" class="run" id="runbtn">Work out movements</button>
+    </div>
+    <div id="msg" class="msg"></div>
+  </div></div>
+</form>
+
+<div class="card" id="rescard" style="display:none"><h2 style="background:var(--h3)">Result</h2><div class="body" id="result"></div></div>
+
+<div class="card"><h2 style="background:var(--hdr)">Runs</h2><div class="body tablewrap">
+  <table><thead><tr><th>Station</th><th>Built</th><th class="num">Movements</th><th class="num">Together</th><th>Outputs</th><th></th></tr></thead>
+  <tbody id="runs"><tr><td colspan="6" class="hint">No runs yet.</td></tr></tbody></table>
+</div></div>
+<p class="hint">A planning and checking aid, not a safety document: the signed selection table and the interlocking rule.</p>
+</main>
+
+<script>
+const LOGIN = {{LOGIN}};
+const $ = id => document.getElementById(id);
+let session = '';
+try { session = localStorage.getItem('raxSession') || ''; } catch (e) {}
+function setSession(tok, who) {
+  session = tok || '';
+  try { tok ? localStorage.setItem('raxSession', tok) : localStorage.removeItem('raxSession'); } catch (e) {}
+  showLogin(who);
+}
+function showLogin(who) {
+  if (!LOGIN) return;
+  $('login').style.display = '';
+  $('loginform').style.display = session ? 'none' : 'flex';
+  $('whobox').style.display = session ? 'flex' : 'none';
+  if (who) $('who').textContent = who;
+}
+const hdrs = () => LOGIN && session ? { 'Authorization': 'Bearer ' + session } : {};
+const q = () => LOGIN && session ? '?token=' + encodeURIComponent(session) : '';
+function show(el, kind, text) { el.className = 'msg ' + kind; el.textContent = text; }
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+async function api(path, opts = {}) {
+  opts.headers = Object.assign({}, opts.headers || {}, hdrs());
+  if (LOGIN && !session) throw new Error('Log in first (login ID and password, top right).');
+  const r = await fetch(path, opts);
+  if (r.status === 401 && LOGIN) { setSession('', ''); }
+  if (!r.ok) {
+    let d = r.statusText;
+    try { const j = await r.json(); d = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail); } catch (e) {}
+    throw new Error(d);
+  }
+  return r.status === 204 ? null : r.json();
+}
+if (LOGIN) {
+  try { $('uid').value = localStorage.getItem('raxUid') || ''; } catch (e) {}
+  showLogin();
+  $('loginform').onsubmit = async ev => {
+    ev.preventDefault();
+    const fd = new FormData(); fd.append('uid', $('uid').value.trim()); fd.append('password', $('pw').value);
+    try {
+      const r = await fetch('/api/login', { method: 'POST', body: fd });
+      const j = await r.json();
+      if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : 'Login failed');
+      $('pw').value = '';
+      try { localStorage.setItem('raxUid', j.uid); } catch (e) {}
+      setSession(j.token, j.uid + (j.name ? ' (' + j.name + ')' : ''));
+      refresh();
+    } catch (e) { show($('msg'), 'err', e.message); }
+  };
+  $('logoutbtn').onclick = async () => {
+    try { await fetch('/api/logout', { method: 'POST', headers: hdrs() }); } catch (e) {}
+    setSession('', ''); refresh();
+  };
+  if (session) fetch('/api/me', { headers: hdrs() }).then(r => r.ok ? r.json() : null)
+    .then(w => w ? showLogin(w.uid ? w.uid + (w.name ? ' (' + w.name + ')' : '') : w.name) : setSession('', ''))
+    .catch(() => {});
+}
+
+let info = { ai: false, ai_note: '' };
+const src = () => document.querySelector('input[name=source]:checked').value;
+function showSource() {
+  const s = src();
+  $('pdflabel').textContent = s === 'sip' ? 'SIP / completion signalling plan (PDF)' : 'Mini diagram (PDF)';
+  $('pdf').disabled = s === 'model'; $('page').disabled = s === 'model'; $('model').disabled = s !== 'model';
+  const box = $('aibox');
+  if (s === 'sip') {
+    box.style.display = '';
+    box.innerHTML = info.ai
+      ? 'The drawing is sent to Anthropic\'s API (' + esc(info.ai_model) + ') and read into a station model. Reading takes several minutes. ' +
+        'Every value is a draft to check against the drawing; correct the *_model.json and run it again as "Station model".' +
+        '<br><label><input type="checkbox" id="aiok"> Send this drawing to Anthropic\'s API</label>'
+      : esc(info.ai_note);
+  } else box.style.display = 'none';
+}
+document.querySelectorAll('input[name=source]').forEach(r => r.onchange = showSource);
+api('/api/movements/info').then(j => { info = j; showSource(); }).catch(() => {});
+
+$('f').onsubmit = async ev => {
+  ev.preventDefault();
+  const s = src();
+  const fd = new FormData();
+  fd.append('source', s); fd.append('page', $('page').value || '1'); fd.append('station', $('station').value.trim());
+  if (s !== 'model') { if (!$('pdf').files[0]) return show($('msg'), 'err', 'Choose the PDF (field 01).'); fd.append('pdf', $('pdf').files[0]); }
+  else { if (!$('model').files[0]) return show($('msg'), 'err', 'Choose the station model JSON (field 03).'); fd.append('model', $('model').files[0]); }
+  if (s === 'sip') {
+    if (!info.ai) return show($('msg'), 'err', info.ai_note);
+    if (!$('aiok') || !$('aiok').checked) return show($('msg'), 'err', 'Tick "Send this drawing to Anthropic\'s API" first.');
+    fd.append('send_to_ai', 'yes');
+  }
+  if ($('chainage').files[0]) fd.append('chainage', $('chainage').files[0]);
+  $('runbtn').disabled = true;
+  show($('msg'), 'info', s === 'sip' ? 'Reading the SIP with Claude – this can take several minutes…' : 'Working out the movements…');
+  try {
+    const r = await api('/api/movements/run', { method: 'POST', body: fd });
+    show($('msg'), r.problems && r.problems.length ? 'err' : 'ok',
+      r.problems && r.problems.length ? 'The station model needs correcting – see below.' :
+      'Done: ' + r.movements + ' movements, ' + r.simultaneous + ' pairs can run together.');
+    showResult(r); refresh();
+  } catch (e) { show($('msg'), 'err', e.message); }
+  finally { $('runbtn').disabled = false; }
+};
+function links(r) {
+  const base = '/api/movements/runs/' + r.id;
+  return '<a href="' + base + '/download' + q() + '"><b>All outputs (zip)</b></a><br>' +
+    (r.files || []).map(f => '<a href="' + base + '/files/' + encodeURIComponent(f) + q() + '">' + esc(f) + '</a>').join('');
+}
+const list = (t, xs) => xs && xs.length ? '<p><b>' + t + '</b></p><ul class="tight">' + xs.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '';
+function showResult(r) {
+  $('rescard').style.display = '';
+  let h = '<p><b>' + esc(r.station) + '</b></p>';
+  if (r.problems && r.problems.length) h += list('Model problems (correct them in the model JSON and run it again)', r.problems);
+  else {
+    h += '<div class="stats"><table><tbody>' +
+      '<tr><td>Movements</td><td class="num">' + r.movements + (r.routes_stated ? ' (drawing states ' + r.routes_stated + ')' : '') + '</td></tr>' +
+      Object.entries(r.kinds || {}).map(([k, v]) => '<tr><td>&nbsp;&nbsp;' + esc(k) + '</td><td class="num">' + v + '</td></tr>').join('') +
+      '</tbody></table><table><tbody>' +
+      '<tr><td>Pairs</td><td class="num">' + r.pairs + '</td></tr>' +
+      '<tr><td>&nbsp;&nbsp;can run together</td><td class="num">' + r.simultaneous + '</td></tr>' +
+      '<tr><td>&nbsp;&nbsp;conflict</td><td class="num">' + r.conflict + '</td></tr>' +
+      '<tr><td>&nbsp;&nbsp;run-through (one train)</td><td class="num">' + r.run_through + '</td></tr>' +
+      '<tr><td>Most at once</td><td class="num">' + r.largest_set + ' (trains only ' + r.largest_set_trains + ')</td></tr>' +
+      '</tbody></table></div>' +
+      (r.example_set && r.example_set.length ? '<p class="hint">For example: ' + r.example_set.map(esc).join(' · ') + '</p>' : '');
+  }
+  h += list('Notes', r.notes) + list('Questions for the engineer', r.questions) + list('Could not read', r.could_not_read);
+  h += '<p class="files">' + links(r) + '</p>' +
+    '<p class="hint">*_CH.csv loads as the dispensation app\'s chainage file; *_draft_TOC.xlsx is a draft in the app\'s TOC columns ' +
+    '(route and overlap columns only) to check against the signed selection table.</p>';
+  $('result').innerHTML = h;
+}
+window.del = async id => {
+  if (!confirm('Delete this run and its outputs?')) return;
+  try { await api('/api/movements/runs/' + id, { method: 'DELETE' }); } catch (e) { alert(e.message); }
+  refresh();
+};
+async function refresh() {
+  let rows;
+  try { rows = await api('/api/movements/runs?limit=30'); } catch (e) {
+    $('runs').innerHTML = '<tr><td colspan="6" class="hint">' + esc(e.message) + '</td></tr>'; return;
+  }
+  if (!rows.length) { $('runs').innerHTML = '<tr><td colspan="6" class="hint">No runs yet.</td></tr>'; return; }
+  $('runs').innerHTML = rows.map(r => '<tr><td><b>' + esc(r.station || '-') + '</b><br><span class="hint">' + esc(r.source) + '</span></td>' +
+    '<td>' + esc(new Date(r.created * 1000).toLocaleString()) + '</td>' +
+    '<td class="num">' + (r.movements ?? '-') + '</td><td class="num">' + (r.simultaneous ?? '-') + '</td>' +
+    '<td class="files">' + links(r) + '</td><td><button onclick="del(\'' + esc(r.id) + '\')">Delete</button></td></tr>').join('');
+}
+refresh();
+</script>
+</body>
+</html>

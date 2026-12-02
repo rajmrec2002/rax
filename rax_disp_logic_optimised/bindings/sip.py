@@ -609,7 +609,7 @@ def _routes(lay: Layout) -> List[Route]:
         if s.kind in ('Main', 'Calling-on') and s.faces in ('left', 'right'):
             behind = 'left' if s.faces == 'right' else 'right'
             seq = lay.line_tracks(s.line)
-            outer = seq[0] if behind == 'left' else seq[-1] if seq else None
+            outer = (seq[0] if behind == 'left' else seq[-1]) if seq else None
             if outer is not None and s.rear == outer.label and lay.line_ends.get((s.line, behind), '').startswith('block'):
                 entries.add((s.line, behind))
     starts = [s for s in lay.signals.values() if s.kind in ('Main', 'Calling-on') and s.faces in ('left', 'right')]

@@ -36,7 +36,8 @@ EXPECTED_ROUTES = {
 }
 
 
-def make_sip(path, pagesize=None):
+def make_sip(path, pagesize=None, strip=False):
+    """strip: add a line with a signal but no track circuits (an automatic-section strip)."""
     W, H = pagesize or landscape(A3)
     c = canvas.Canvas(path, pagesize=(W, H))
     c.setStrokeColorRGB(0, 0, 0)
@@ -71,6 +72,15 @@ def make_sip(path, pagesize=None):
         for k in (0, 1):                                            # two round heads
             c.circle(x + side * (5 + 9 * k), top, 4, stroke=1, fill=0)
         c.drawCentredString(x + side * 9, top + 8, label)
+    if strip:
+        y, x = 230, 600
+        c.setFillColorRGB(0, .7, 0)
+        c.rect(80, y - 1.5, 1030, 3, stroke=0, fill=1)
+        c.setFillColorRGB(0, 0, 0)
+        c.line(x, y + 2, x, y + 22)
+        for k in (0, 1):
+            c.circle(x + 5 + 9 * k, y + 22, 4, stroke=1, fill=0)
+        c.drawCentredString(x + 9, y + 30, 'S7')
     c.setFont('Helvetica', 8)
     for i, (ch, pts) in enumerate(CH_TABLE):                        # crank handle table
         c.drawString(900, 160 - 14 * i, ch)

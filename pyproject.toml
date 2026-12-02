@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rax-logic"
-version = "3.4.0"
+version = "3.5.0"
 description = "Rax Logic – Railway Physical Progress Module (locking, criss-cross and dispensation)"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -32,6 +32,12 @@ fast = [
     "python-calamine>=0.1.0",
     "odfpy>=1.4.1",
 ]
+# read a scanned SIP with Claude (sends the drawing to Anthropic's API; also needs RAX_SIP_AI=1)
+ai = [
+    "anthropic>=2.0",
+    "pypdfium2>=4.0",
+    "pillow>=10.0",
+]
 # fallback for PDFs whose table has no drawn grid
 pdf = [
     "pdfplumber>=0.10.0",
@@ -53,13 +59,14 @@ rax-server = "rax_disp_logic_optimised.server.__main__:main"
 rax-client = "rax_disp_logic_optimised.client.__main__:main"
 rax-toc-pdf = "rax_disp_logic_optimised.io.pdf_toc:main"
 rax-bindings = "rax_disp_logic_optimised.bindings.cli:main"
+rax-movements = "rax_disp_logic_optimised.movements.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["rax_disp_logic_optimised*"]
 exclude = ["rax_disp_logic_optimised.tests*"]
 
 [tool.setuptools.package-data]
-"rax_disp_logic_optimised" = ["gui/assets/*.png", "gui/assets/*.ico", "server/static/*.html"]
+"rax_disp_logic_optimised" = ["gui/assets/*.png", "gui/assets/*.ico", "server/static/*.html", "movements/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["rax_disp_logic_optimised/tests"]

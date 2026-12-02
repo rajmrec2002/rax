@@ -1,4 +1,4 @@
-"""One movements run: station model (from a mini diagram, a model JSON or a SIP read by Claude) -> outputs."""
+"""One movements run: station model (from a mini diagram, a model JSON or a SIP) -> outputs."""
 
 import os
 import re
@@ -16,7 +16,7 @@ def safe(s: str) -> str:
 
 def build_model(model_json: Optional[str] = None, mini_pdf: Optional[str] = None, page: int = 1,
                 sip_pdf: Optional[str] = None, chainage: Optional[str] = None, station: str = '',
-                progress=None, client=None) -> Dict:
+                progress=None, check_path: Optional[str] = None) -> Dict:
     if model_json:
         m = M.load(model_json)
         if chainage:
@@ -26,8 +26,8 @@ def build_model(model_json: Optional[str] = None, mini_pdf: Optional[str] = None
         from .from_mini import from_mini_pdf
         m = from_mini_pdf(mini_pdf, page=page, station=station, chainage=chainage)
     elif sip_pdf:
-        from .sip_ai import read_sip
-        m = read_sip(sip_pdf, page=page, station=station, client=client, progress=progress)
+        from .sip_scan import read_sip
+        m = read_sip(sip_pdf, page=page, station=station, progress=progress, check_path=check_path)
         if chainage:
             from .from_mini import add_chainage
             add_chainage(m, chainage)
@@ -40,13 +40,17 @@ def build_model(model_json: Optional[str] = None, mini_pdf: Optional[str] = None
 
 def run(out_dir: str, model_json: Optional[str] = None, mini_pdf: Optional[str] = None, page: int = 1,
         sip_pdf: Optional[str] = None, chainage: Optional[str] = None, station: str = '',
-        progress=None, client=None) -> Dict:
+        progress=None) -> Dict:
     say = progress or (lambda s: None)
     os.makedirs(out_dir, exist_ok=True)
     say('Building the station model')
-    m = build_model(model_json, mini_pdf, page, sip_pdf, chainage, station, progress, client)
+    check = os.path.join(out_dir, '_sip_check.png') if sip_pdf else None
+    m = build_model(model_json, mini_pdf, page, sip_pdf, chainage, station, progress, check)
     stem = safe(m['station'].get('name') or station or 'STN')
     files = []
+    if check and os.path.exists(check):
+        os.replace(check, os.path.join(out_dir, f'{stem}_SIP_check.png'))
+        files.append(f'{stem}_SIP_check.png')
     p = os.path.join(out_dir, f'{stem}_model.json')
     M.save(m, p)
     files.append(os.path.basename(p))

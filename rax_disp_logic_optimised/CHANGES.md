@@ -1,5 +1,40 @@
 # Changes
 
+## 3.6.0 – SIP read by code, mini diagram redrawn
+
+* **New: the SIP is read with image processing and OCR (`movements/sip_scan.py`), not AI.** It
+  works on scanned and CAD SIPs.
+  * **Preparation:** the page is rendered at full resolution and straightened on its longest rule.
+  * **Chainage strip:** read as rotated text lines. Values and names are paired by position;
+    crowded ticks get a second, narrow read.
+  * **Running lines:** found as thick strokes. Joints are short ticks standing out on both sides
+    of a line; ticks at LC gates, bridges and line ends are not joints.
+  * **Track names:** read on the layout and in narrow bands along each line, and checked against
+    the point inside each track section.
+  * **Points and crossovers:** pairs from the CH table; each end's line and the lean of a crossover
+    from the ink along its diagonal.
+  * **Signals:** the symbol piece whose leader touches a line gives the signal's line; the straight
+    rear post (or the flat side of a shunt quadrant) gives the way it reads.
+  * **Route arrows:** give the lines each signal leads onto and the calling-on signals. Dwarf
+    shunts that start nothing are stop boards.
+  * **Tables:** found by their rules and read cell by cell. Overlap tracks and points are worked
+    out on the layout from the signal to the end named in the table.
+  * **Checks:** everything not read or not agreeing with the SIP's gear table is listed.
+    `STN_SIP_check.png` draws what was read over the SIP.
+* **The clean diagram is now drawn like a mini diagram:**
+  * every joint, point and signal kept in order, with room for its label;
+  * approaches shortened;
+  * right-reading signals above the line, left-reading below, calling-on on the post of its main
+    signal;
+  * shunt signals as quadrants, stop boards as squares.
+* **Checked on a real four-line station's scanned SIP:** the same movements, pairs and largest sets
+  as worked out by hand from the drawing.
+* **Removed:** reading the SIP with Claude (3.5.0) and the `ai` extra.
+* **New `sip` extra:** opencv-python-headless, pytesseract, pypdfium2. Servers install it, and
+  `setup.sh` offers to install the Tesseract program; the server .deb depends on `tesseract-ocr`.
+  Without Tesseract the SIP choice says what to install, and the other choices work as before.
+* Distant and gate signals are no longer moved to the nearest joint.
+
 ## 3.5.0 – Movements: station model, every movement and which can run together
 
 * **New: "Movements" tab on the server web page** (`/movements`) and the `rax-movements` command.

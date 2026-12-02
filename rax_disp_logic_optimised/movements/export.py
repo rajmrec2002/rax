@@ -208,76 +208,142 @@ def write_workbook(path: str, m: Dict, res: Dict):
     wb.save(path)
 
 
+def _schematic_x(m: Dict, res: Dict, width: float, gap: float = 46.0):
+    """Positions -> drawing x: order kept, every step at least `gap` wide (a mini diagram is not to scale).
+    Long approaches at the line ends are shortened."""
+    xs = set()
+    for ln in m['lines']:
+        for t in ln['tracks']:
+            xs |= {t['from'], t['to']}
+    for pt in m['points']:
+        xs |= {e['at'] for e in pt['ends']}
+    for s in m['signals']:
+        xs.add(res['signals'][s['name']]['x'] if s['name'] in res['signals'] else s['at'])
+    xs = sorted(xs)
+    if len(xs) < 2:
+        return lambda v: width / 2, 1.0
+    yard = [res['signals'][s['name']]['x'] for s in m['signals'] if s['kind'] in ('home', 'starter', 'advanced starter',
+            'routing', 'intermediate starter', 'shunt', 'dwarf shunt', 'stop board') and s['name'] in res['signals']]
+    yard += [e['at'] for pt in m['points'] for e in pt['ends']]
+    lo, hi = (min(yard), max(yard)) if yard else (xs[0], xs[-1])
+    span = (hi - lo) or 1.0
+    steps = []
+    for a, b in zip(xs, xs[1:]):
+        d = b - a
+        if b <= lo or a >= hi:                        # outside the yard: compress
+            d = min(d, span * 0.06)
+        steps.append(max(gap, d))
+    total = sum(steps)
+    k = width / total
+    pos = [0.0]
+    for st in steps:
+        pos.append(pos[-1] + st * k)
+    table = list(zip(xs, pos))
+
+    def X(v: float) -> float:
+        if v <= table[0][0]:
+            return table[0][1]
+        for (a, pa), (b, pb) in zip(table, table[1:]):
+            if a <= v <= b:
+                return pa + (pb - pa) * ((v - a) / ((b - a) or 1))
+        return table[-1][1]
+    return X, k
+
+
 def write_svg(path: str, m: Dict, res: Dict):
-    """A clean diagram: lines at their levels, track circuits, joints, points, signals with chainage."""
-    xs = [t[k] for ln in m['lines'] for t in ln['tracks'] for k in ('from', 'to')]
-    x0, x1 = min(xs), max(xs)
-    W, left, right = 1900.0, 190.0, 190.0
-    sx = (W - left - right) / ((x1 - x0) or 1)
-    X = lambda v: left + (v - x0) * sx
-    gap = 110
-    Y = {ln['id']: 120 + i * gap for i, ln in enumerate(m['lines'])}
-    H = 120 + gap * len(m['lines']) + 80
+    """A clean mini diagram: lines, track circuits, joints, points, crossovers and signals with chainage."""
+    left, right = 150.0, 150.0
+    inner = 2600.0
+    Xs, _ = _schematic_x(m, res, inner)
+    X = lambda v: left + Xs(v)
+    W = left + inner + right
+    gap = 150
+    Y = {ln['id']: 150 + i * gap for i, ln in enumerate(m['lines'])}
+    H = 150 + gap * len(m['lines']) + 90
     e = html.escape
-    out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W:.0f} {H:.0f}" font-family="Arial, sans-serif" font-size="11">',
+    st = m['station']
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W:.0f} {H:.0f}" font-family="Arial, sans-serif" font-size="12">',
            '<rect width="100%" height="100%" fill="white"/>',
-           f'<text x="{left}" y="40" font-size="20" font-weight="bold">{e(m["station"].get("name") or "")}</text>',
-           f'<text x="{left}" y="62" fill="#555">{e(m["station"].get("drawing") or "")} · '
-           f'{"chainage in m from the station building" if m["station"].get("axis") == "chainage" else "positions as drawn"} · {DRAFT}</text>']
+           f'<text x="{left}" y="46" font-size="26" font-weight="bold">{e(st.get("name") or "")}</text>',
+           f'<text x="{left}" y="72" fill="#555" font-size="13">{e(st.get("drawing") or "")} · '
+           f'{"numbers: chainage in m from the station building" if st.get("axis") == "chainage" else "positions as drawn"} · '
+           f'not to scale · {DRAFT}</text>']
     placed: List[tuple] = []
 
-    def label(x, y, text, color='#000', up=True, bold=False):
-        w = 6.2 * len(text)
-        for k in range(8):
-            yy = y - 6 - 13 * k if up else y + 16 + 13 * k
-            box = (x - w / 2, yy - 11, x + w / 2, yy + 2)
+    def label(x, y, text, color='#000', up=True, bold=False, size=12):
+        w = 0.6 * size * len(text)
+        step = size + 3
+        for k in range(10):
+            yy = y - step * k if up else y + step * k
+            box = (x - w / 2, yy - size, x + w / 2, yy + 3)
             if not any(not (box[2] < b[0] or box[0] > b[2] or box[3] < b[1] or box[1] > b[3]) for b in placed):
                 break
         placed.append(box)
         fw = ' font-weight="bold"' if bold else ''
-        out.append(f'<text x="{x:.1f}" y="{yy:.1f}" text-anchor="middle" fill="{color}"{fw}>{e(text)}</text>')
+        out.append(f'<text x="{x:.1f}" y="{yy:.1f}" text-anchor="middle" fill="{color}" font-size="{size}"{fw}>{e(text)}</text>')
+        return yy
 
     for ln in m['lines']:
         y = Y[ln['id']]
         a, b = min(t['from'] for t in ln['tracks']), max(t['to'] for t in ln['tracks'])
         col = '#1a9e1a' if ln.get('kind') == 'main' else '#1f4fd1' if ln.get('kind') == 'loop' else '#333'
-        out.append(f'<line x1="{X(a):.1f}" y1="{y}" x2="{X(b):.1f}" y2="{y}" stroke="{col}" stroke-width="4"/>')
-        out.append(f'<text x="8" y="{y + 4}" font-weight="bold">{e(ln["id"])}</text>')
-        out.append(f'<text x="8" y="{y + 17}" fill="#555" font-size="9">{e(ln["name"][:26])}</text>')
-        for side, xv, anchor in (('left_end', X(a) - 6, 'end'), ('right_end', X(b) + 6, 'start')):
+        out.append(f'<line x1="{X(a):.1f}" y1="{y}" x2="{X(b):.1f}" y2="{y}" stroke="{col}" stroke-width="5"/>')
+        out.append(f'<text x="10" y="{y + 4}" font-weight="bold" font-size="14">{e(ln["id"])}</text>')
+        out.append(f'<text x="10" y="{y + 20}" fill="#555" font-size="10">{e(ln["name"][:22])}</text>')
+        for side, xe, anchor in (('left_end', X(a), 'end'), ('right_end', X(b), 'start')):
             end = ln[side]
             if end['type'] == 'dead end':
-                out.append(f'<line x1="{(X(a) if side == "left_end" else X(b)):.1f}" y1="{y - 8}" x2="{(X(a) if side == "left_end" else X(b)):.1f}" y2="{y + 8}" stroke="#000" stroke-width="3"/>')
+                out.append(f'<line x1="{xe:.1f}" y1="{y - 11}" x2="{xe:.1f}" y2="{y + 11}" stroke="#000" stroke-width="4"/>')
             elif end['type'] == 'block':
-                out.append(f'<text x="{xv:.1f}" y="{y + 4}" text-anchor="{anchor}" fill="#555" font-size="9">{e(end.get("name") or "block")}</text>')
+                out.append(f'<text x="{xe + (-8 if anchor == "end" else 8):.1f}" y="{y + 4}" text-anchor="{anchor}" fill="#555" font-size="11">'
+                           f'{e(end.get("name") or "block section")}</text>')
         for t in ln['tracks']:
             for v in (t['from'], t['to']):
-                out.append(f'<line x1="{X(v):.1f}" y1="{y - 6}" x2="{X(v):.1f}" y2="{y + 6}" stroke="#000"/>')
-            label(X((t['from'] + t['to']) / 2), y + 20, t['name'], '#333', up=False)
+                out.append(f'<line x1="{X(v):.1f}" y1="{y - 8}" x2="{X(v):.1f}" y2="{y + 8}" stroke="#000" stroke-width="1.5"/>')
+            if not t['name'].startswith('?'):
+                label((X(t['from']) + X(t['to'])) / 2, y + 22, t['name'], '#333', up=False)
     for pt in m['points']:
         if len(pt['ends']) == 2:
-            (a, b) = pt['ends']
+            a, b = pt['ends']
             out.append(f'<line x1="{X(a["at"]):.1f}" y1="{Y[a["line"]]}" x2="{X(b["at"]):.1f}" y2="{Y[b["line"]]}" '
-                       f'stroke="{"#d22" if pt.get("tws") else "#000"}" stroke-width="2"/>')
+                       f'stroke="{"#d22" if pt.get("tws") else "#000"}" stroke-width="2.5"/>')
         for en in pt['ends']:
             if en['point']:
+                up = len(pt['ends']) == 2 and Y[en['line']] > Y[[x for x in pt['ends'] if x is not en][0]['line']]
                 txt = en['point'] + (f" {en['chainage']:+g}" if en.get('chainage') is not None else '')
-                label(X(en['at']), Y[en['line']] + 34, txt, '#7a3b00', up=False)
+                label(X(en['at']), Y[en['line']] + (-16 if up else 40), txt, '#7a3b00', up=up, size=11)
+    posts: Dict[tuple, List[str]] = {}
     for s in m['signals']:
-        y, x = Y[s['line']], X(res['signals'][s['name']]['x'] if s['name'] in res['signals'] else s['at'])
+        x = res['signals'][s['name']]['x'] if s['name'] in res['signals'] else s['at']
+        posts.setdefault((s['line'], round(x, 1), s['reads']), []).append(s['name'])
+    for s in m['signals']:
+        if s['kind'] == 'calling-on' and len(posts.get((s['line'], round(res['signals'][s['name']]['x'], 1), s['reads']), [])) > 1:
+            continue                                   # drawn with its main signal
+        y = Y[s['line']]
+        x = X(res['signals'][s['name']]['x'] if s['name'] in res['signals'] else s['at'])
         d = 1 if s['reads'] == 'right' else -1 if s['reads'] == 'left' else 0
+        up = d >= 0
+        yp = y - 34 if up else y + 34
         stop = s['kind'] in MAIN_STOP
-        col = '#000' if stop else '#8a5a00' if s['kind'] in ('shunt', 'dwarf shunt', 'stop board') else '#777'
-        out.append(f'<line x1="{x:.1f}" y1="{y - 2}" x2="{x:.1f}" y2="{y - 26}" stroke="{col}" stroke-width="1.5"/>')
+        col = '#000' if stop else '#8a5a00' if s['kind'] in ('shunt', 'dwarf shunt', 'stop board') else '#888'
+        out.append(f'<line x1="{x:.1f}" y1="{y + (-3 if up else 3)}" x2="{x:.1f}" y2="{yp}" stroke="{col}" stroke-width="1.6"/>')
         if s['kind'] == 'stop board':
-            out.append(f'<rect x="{x - 7:.1f}" y="{y - 36}" width="14" height="10" fill="#fff" stroke="{col}"/>')
+            out.append(f'<rect x="{x - 8:.1f}" y="{yp - 6}" width="16" height="12" fill="#fff" stroke="{col}" stroke-width="1.5"/>')
+        elif s['kind'] in ('shunt', 'dwarf shunt'):
+            out.append(f'<path d="M{x:.1f},{yp - 9} A9,9 0 0,{1 if d > 0 else 0} {x:.1f},{yp + 9} Z" transform="translate({2 * d},0)" '
+                       f'fill="#f4e3c1" stroke="{col}"/>')
         elif d:
-            out.append(f'<line x1="{x:.1f}" y1="{y - 26}" x2="{x + 6 * d:.1f}" y2="{y - 26}" stroke="{col}"/>')
-            out.append(f'<circle cx="{x + 11 * d:.1f}" cy="{y - 26}" r="5" fill="{"#fff" if stop else "#f4e3c1"}" stroke="{col}"/>')
-        txt = s['name'] + (f" {s['chainage']:+g}" if s.get('chainage') is not None else '')
-        label(x + 8 * d, y - 36, txt, '#b00000' if stop else col, up=True, bold=stop)
-    out.append(f'<text x="{left}" y="{H - 20}" fill="#555">Main lines green, loops blue, TWS crossovers red; '
-               'signals: circle on the side they read towards; stop boards as a square. rax-logic ' + __version__ + '</text>')
+            out.append(f'<line x1="{x:.1f}" y1="{yp}" x2="{x + 7 * d:.1f}" y2="{yp}" stroke="{col}" stroke-width="1.6"/>')
+            out.append(f'<circle cx="{x + 14 * d:.1f}" cy="{yp}" r="7" fill="#fff" stroke="{col}" stroke-width="1.6"/>')
+            out.append(f'<circle cx="{x + 29 * d:.1f}" cy="{yp}" r="7" fill="#fff" stroke="{col}" stroke-width="1.6"/>')
+        else:
+            out.append(f'<circle cx="{x:.1f}" cy="{yp}" r="5" fill="#ddd" stroke="{col}"/>')
+        names = posts.get((s['line'], round(res['signals'][s['name']]['x'], 1) if s['name'] in res['signals'] else round(s['at'], 1), s['reads']), [s['name']])
+        txt = '/'.join(sorted(names, key=lambda n: n.startswith('CO'))) + (f" {s['chainage']:+g}" if s.get('chainage') is not None else '')
+        label(x + 16 * d, yp - 14 if up else yp + 26, txt, '#b00000' if stop else col, up=up, bold=stop, size=12 if stop else 11)
+    out.append(f'<text x="{left}" y="{H - 24}" fill="#555" font-size="12">Main lines green, loops blue, TWS crossovers red. '
+               'Signals: heads on the side they read towards (right-reading above the line, left-reading below); '
+               'shunt signals as quadrants; stop boards as squares. Not to scale; approaches shortened. rax-logic ' + __version__ + '</text>')
     out.append('</svg>')
     with open(path, 'w', encoding='utf-8') as f:
         f.write('\n'.join(out))

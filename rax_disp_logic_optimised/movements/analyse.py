@@ -46,7 +46,8 @@ def prepare(m: Dict) -> Dict:
     sig = {}
     for s in m['signals']:
         b = _bounds(m, s['line'])
-        x = min(b, key=lambda v: abs(v - s['at'])) if b else s['at']
+        snap = s['kind'] in MAIN_STOP | SHUNT_STOP | {'calling-on'}     # distant and gate signals stay where they are
+        x = min(b, key=lambda v: abs(v - s['at'])) if (b and snap) else s['at']
         sig[s['name']] = dict(s, x=x)
     return {'sig': sig, 'eps': eps}
 

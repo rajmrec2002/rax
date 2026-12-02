@@ -100,31 +100,46 @@ server they stay under `<data_dir>/bindings/` and are removed after
 
 ## Movements and simultaneous movements (SIP / mini diagram)
 
-The **Movements** tab (`http://<server>:8765/movements`) or `rax-movements` works out every
-movement of a station from its drawing, and which movements can run at the same time. It also
-writes the chainage file and a draft TOC for the dispensation work.
+The **Movements** tab (`http://<server>:8765/movements`) or `rax-movements` reads a station's
+drawing into a station model with chainage. From that model it:
+* redraws the drawing as a clean mini diagram;
+* works out every movement, and which movements can run at the same time;
+* writes the chainage file and a draft TOC for the dispensation work.
 
 Choose one of three ways in:
 
 | Source | What it needs | Notes |
 |---|---|---|
+| SIP (scanned or CAD PDF) | the SIP page; the server needs Tesseract OCR (`sudo apt install tesseract-ocr`, offered by `setup.sh`) | read on the server by image processing and OCR, no AI, nothing sent out; about a minute |
 | Mini diagram | the vector PDF and its page, plus the chainage file (GR_NO, GR_CH) | read automatically; shunt signals and overlaps are often not drawn, so add them in the model JSON |
-| Station model | the `*_model.json` of an earlier run, corrected | the usual second run: fix signals, stop boards, overlaps and route arrows, then run again |
-| Scanned SIP | the SIP PDF; the server needs `RAX_SIP_AI=1`, an Anthropic API key and `pip install "rax-logic[ai]"` | off by default, because the drawing is sent to Anthropic's API; you tick a box to confirm each time |
+| Station model | the `*_model.json` of an earlier run, corrected | the usual second run: fix anything read wrongly, then run again |
 
-Outputs:
+From a SIP, the reader takes:
 
-| File | Contents |
+| On the SIP | Read as |
 |---|---|
-| `STN_CH.csv` | chainage of every signal and point (signed metres from the station building), for field 16 / `--chainage` |
+| Chainage strip | every signal, point, dead end, fouling mark and LC gate, with its chainage (signed metres from the station building: left side −) |
+| Running lines, joints and track circuit names | lines, track order and names |
+| Overlap and CH (details of controls) tables | overlaps (tracks and points worked out on the layout and checked against the length) and crossover pairs |
+| Signal symbols | the line each signal stands on (where its leader touches) and the way it reads (from the rear post to the heads) |
+| Route arrows ("SH7,Co5,S5a → LINE No.1") | which signals lead onto each line; calling-on signals; dwarf shunts that start nothing are stop boards |
+
+Everything it could not read, or that does not agree with the SIP's own gear table, is listed under
+questions and notes.
+
+| Output file | Contents |
+|---|---|
+| `STN_SIP_check.png` | the SIP with what was read drawn over it: check this first |
+| `STN_diagram.svg` | the clean mini diagram: lines, track circuits, points, crossovers, signals and stop boards, with chainage (not to scale) |
+| `STN_CH.csv` | chainage of every signal and point, for field 16 / `--chainage` |
 | `STN_draft_TOC.xlsx` | one row per movement and overlap, in the app's TOC columns (route and overlap only), marked DRAFT |
 | `STN_movements.xlsx` | movements, a colour matrix (S / S* / C / R, with the reason as a note), all pairs, largest sets, signals, points, tracks, chainage |
-| `STN_diagram.svg` | a clean diagram: lines, track circuits, points, signals and stop boards, with chainage |
 | `STN_model.json` / `STN_results.json` | the model (edit it and run again) and the full results |
 
 ```bash
-rax-movements --mini BOOK.pdf --page 12 --chainage STN_CH.csv --station STN -o out/
+rax-movements --sip STN_SIP.pdf --station STN -o out/
 rax-movements --model out/STN_model.json -o out2/
+rax-movements --mini BOOK.pdf --page 12 --chainage STN_CH.csv --station STN -o out/
 ```
 
 This is a planning and checking aid, not a safety document: the signed selection table and the

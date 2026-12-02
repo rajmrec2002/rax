@@ -2,9 +2,9 @@
 Movements on the server: the 'Movements' page and its API.
 
     GET    /movements                                  the page
-    GET    /api/movements/info                         whether reading a scanned SIP with Claude is on
+    GET    /api/movements/info                         whether this server can read a SIP (OCR installed)
     POST   /api/movements/run                          multipart: source=mini|model|sip, pdf?, model?, chainage?,
-                                                       page?, station?, send_to_ai? -> summary + output files
+                                                       page?, station? -> summary + output files
     GET    /api/movements/runs                         recent runs (own; admin: all)
     GET    /api/movements/runs/{id}/files/{name}       one output file
     GET    /api/movements/runs/{id}/download           all outputs as a zip
@@ -74,13 +74,13 @@ def register(app, cfg, auth, read_upload, version: str, login_required):
 
     @app.get('/api/movements/info')
     def info(who: dict = Depends(auth)):
-        from ..movements.sip_ai import MODEL, enabled, why_disabled
-        on = enabled()
-        return {'ai': on, 'ai_model': MODEL if on else '', 'ai_note': '' if on else why_disabled()}
+        from ..movements.sip_scan import available
+        ok, why = available()
+        return {'sip': ok, 'sip_note': why}
 
     @app.post('/api/movements/run')
     async def run(who: dict = Depends(auth), source: str = Form(...), page: int = Form(1), station: str = Form(''),
-                  send_to_ai: str = Form(''), pdf: Optional[UploadFile] = File(None), model: Optional[UploadFile] = File(None),
+                  pdf: Optional[UploadFile] = File(None), model: Optional[UploadFile] = File(None),
                   chainage: Optional[UploadFile] = File(None)):
         from ..movements.pipeline import run as run_pipeline
         if source not in ('mini', 'model', 'sip'):
@@ -98,11 +98,10 @@ def register(app, cfg, auth, read_upload, version: str, login_required):
             if source == 'model' and not mpath:
                 raise HTTPException(400, 'Send the station model (JSON)')
             if source == 'sip':
-                from ..movements.sip_ai import enabled, why_disabled
-                if not enabled():
-                    raise HTTPException(403, why_disabled())
-                if send_to_ai.lower() not in ('1', 'yes', 'true', 'on'):
-                    raise HTTPException(400, 'Confirm that the drawing may be sent to Anthropic\'s API')
+                from ..movements.sip_scan import available
+                ok, why = available()
+                if not ok:
+                    raise HTTPException(503, 'This server cannot read a SIP yet: ' + why)
             try:
                 summ = await run_in_threadpool(
                     run_pipeline, os.path.join(folder, 'output'),

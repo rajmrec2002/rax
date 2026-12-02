@@ -151,6 +151,11 @@ client_installed() { [[ -x "${XDG_DATA_HOME:-$HOME/.local/share}/rax-logic/venv/
 flow_server() {
   command -v systemctl >/dev/null || die "systemd (systemctl) not found: the server needs it"
   check_prereqs 0
+  if ! command -v tesseract >/dev/null; then
+    warn "Reading SIP drawings (Movements tab) needs the Tesseract OCR program."
+    yesno "Install it now (tesseract-ocr)?" y && pkg_install tesseract-ocr -- tesseract \
+      || warn "skipped: SIP reading stays off until Tesseract is installed"
+  fi
   local port workers bind login=u fw=0 wh=""
   if [[ -f /etc/rax-logic/server.env ]]; then
     port="$(sed -n 's/^RAX_PORT=//p' /etc/rax-logic/server.env | tail -1)"

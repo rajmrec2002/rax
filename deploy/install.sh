@@ -92,7 +92,8 @@ git_pull() {      # bring the source folder up to date (as the folder's owner)
 
 update_server() {
   say "Updating server in $PREFIX/venv"
-  pip_install "$PREFIX/venv" "$SRC[server,fast]"
+  pip_install "$PREFIX/venv" "$SRC[server,fast,sip]"
+  command -v tesseract >/dev/null || say "Note: to read SIP drawings in the Movements tab, install Tesseract OCR (sudo apt install tesseract-ocr)"
   if command -v systemctl >/dev/null; then
     install -m 644 "$SRC/deploy/rax-logic.service" "$UNIT"
     systemctl daemon-reload
@@ -208,7 +209,7 @@ install_server() {
 
   say "Installing into $PREFIX/venv"
   [[ -x "$PREFIX/venv/bin/python" ]] || "$PY" -m venv "$PREFIX/venv"
-  pip_install "$PREFIX/venv" "$SRC[server,fast]"
+  pip_install "$PREFIX/venv" "$SRC[server,fast,sip]"
 
   if [[ -f "$ETC/server.env" ]]; then
     say "Keeping existing $ETC/server.env (port set to $port)"
@@ -385,7 +386,7 @@ bundle() {
   need_python
   mkdir -p "$dir"
   local b; b="$(clean_copy)"
-  "$PY" -m pip download --dest "$dir" pip wheel setuptools "$b[server,gui,fast]"
+  "$PY" -m pip download --dest "$dir" pip wheel setuptools "$b[server,gui,fast,sip]"
   "$PY" -m pip wheel --no-deps --wheel-dir "$dir" "$b"
   rm -rf "$b"
   say "Wheels saved in $dir (same Python version and CPU type as the target PCs)."

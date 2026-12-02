@@ -157,7 +157,7 @@ EOF
 # ── server: systemd service ──────────────────────────────────────────────────
 build_server() {
   local st="$WORK/server" dir=/opt/rax-logic
-  make_venv "$st" "$dir" "server,fast"
+  make_venv "$st" "$dir" "server,fast,sip"
   mkdir -p "$st/usr/bin" "$st/usr/sbin" "$st/lib/systemd/system"
   install -m 644 "$SRC/deploy/rax-logic.service" "$st/lib/systemd/system/rax-logic.service"
   ln -s "$dir/venv/bin/rax-server" "$st/usr/bin/rax-server"
@@ -173,7 +173,7 @@ DATA=/var/lib/rax-logic
 exec runuser -u rax -- /opt/rax-logic/venv/bin/rax-server user --data-dir "$DATA" "$@"
 EOF
   chmod 755 "$st/usr/sbin/rax-logic-user"
-  control "$st" rax-logic-server "python$PYVER, systemd, passwd" \
+  control "$st" rax-logic-server "python$PYVER, systemd, passwd, tesseract-ocr" \
     "Rax Logic server (web page + REST API for clients)" \
     "Runs locking, criss-cross and dispensation jobs for the Rax Logic desktop" \
     "app, rax-client and web browsers. Service: rax-logic. Each person logs" \

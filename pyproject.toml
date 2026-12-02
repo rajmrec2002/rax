@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rax-logic"
-version = "3.5.0"
+version = "3.6.0"
 description = "Rax Logic – Railway Physical Progress Module (locking, criss-cross and dispensation)"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -32,11 +32,13 @@ fast = [
     "python-calamine>=0.1.0",
     "odfpy>=1.4.1",
 ]
-# read a scanned SIP with Claude (sends the drawing to Anthropic's API; also needs RAX_SIP_AI=1)
-ai = [
-    "anthropic>=2.0",
+# read a SIP (scanned or CAD PDF) with image processing and OCR; also needs the Tesseract program
+# (Ubuntu/Debian: sudo apt install tesseract-ocr)
+sip = [
+    "opencv-python-headless>=4.8",
+    "pytesseract>=0.3.10",
     "pypdfium2>=4.0",
-    "pillow>=10.0",
+    "numpy>=1.24",
 ]
 # fallback for PDFs whose table has no drawn grid
 pdf = [
@@ -66,7 +68,7 @@ include = ["rax_disp_logic_optimised*"]
 exclude = ["rax_disp_logic_optimised.tests*"]
 
 [tool.setuptools.package-data]
-"rax_disp_logic_optimised" = ["gui/assets/*.png", "gui/assets/*.ico", "server/static/*.html", "movements/*.md"]
+"rax_disp_logic_optimised" = ["gui/assets/*.png", "gui/assets/*.ico", "server/static/*.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["rax_disp_logic_optimised/tests"]

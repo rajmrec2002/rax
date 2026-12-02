@@ -1,4 +1,4 @@
-"""Movements: station model, movement search, simultaneous pairs, outputs, Claude path (fake client), CLI, server."""
+"""Movements: station model, movement search, simultaneous pairs, outputs, SIP reader (OCR), CLI, server."""
 import copy
 import csv
 import json
@@ -171,66 +171,75 @@ def test_pipeline_stops_on_a_bad_model(tmp_path):
         run(str(tmp_path / 'o'), model_json=str(mp))
 
 
-# ---------------------------------------------------------------- Claude path, with a fake client
-class _Msg:
-    def __init__(self, text, stop='end_turn'):
-        self.stop_reason = stop
-        self.content = [type('B', (), {'type': 'text', 'text': text})()]
+# ---------------------------------------------------------------- SIP read with image processing and OCR
+def _sip_ok():
+    from rax_disp_logic_optimised.movements.sip_scan import available
+    return available()[0]
 
 
-class _Stream:
-    def __init__(self, msg):
-        self.msg = msg
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *a):
-        return False
-
-    def get_final_message(self):
-        return self.msg
+@pytest.fixture(scope='module')
+def sip_scan_pdf(tmp_path_factory):
+    if not _sip_ok():
+        pytest.skip('SIP reader needs opencv, pytesseract, pypdfium2 and the Tesseract program')
+    from sip_scan_fixture import make_sip as make_sip_drawing
+    p = str(tmp_path_factory.mktemp('sip') / 'TST_SIP.pdf')
+    make_sip_drawing(p)
+    return p
 
 
-class FakeClient:
-    def __init__(self, answer, stop='end_turn'):
-        self.sent = None
-        outer = self
-
-        class _Messages:
-            def stream(self, **kw):
-                outer.sent = kw
-                return _Stream(_Msg(answer, stop))
-        self.beta = type('Beta', (), {'messages': _Messages()})()
+@pytest.fixture(scope='module')
+def sip_model(sip_scan_pdf, tmp_path_factory):
+    from rax_disp_logic_optimised.movements.sip_scan import read_sip
+    check = str(tmp_path_factory.mktemp('chk') / 'check.png')
+    return read_sip(sip_scan_pdf, station='TST', check_path=check), check
 
 
-def test_sip_with_claude_fake_client(tst_pdf, tmp_path):
-    pytest.importorskip('pypdfium2')
-    pytest.importorskip('PIL')
-    m = small_model()
-    m.pop('format'), m.pop('version')
-    fake = FakeClient(json.dumps(m))
-    s = run(str(tmp_path / 'o'), sip_pdf=tst_pdf, station='TST', client=fake)
-    assert s['movements'] == 7
-    kw = fake.sent
-    assert kw['model'] == 'claude-opus-5-5' and kw['thinking'] == {'type': 'adaptive'}
-    assert kw['output_config']['format']['type'] == 'json_schema' and kw['output_config']['format']['schema'] is M.SCHEMA
-    assert kw['fallbacks'] == 'default' and 'server-side-fallback-2026-07-01' in kw['betas']
-    images = [c for c in kw['messages'][0]['content'] if c['type'] == 'image']
-    assert len(images) >= 2 and images[0]['source']['media_type'] == 'image/png'
-    assert 'Never guess' in kw['system']
-    model = json.load(open(tmp_path / 'o' / 'TST_model.json'))
-    assert 'claude-opus-5-5' in model['notes'][0]
-    with pytest.raises(RuntimeError, match='declined'):
-        run(str(tmp_path / 'o2'), sip_pdf=tst_pdf, client=FakeClient('{}', stop='refusal'))
+def test_sip_strip_points_and_tables(sip_model):
+    m, check = sip_model
+    assert M.validate(m) == [] and os.path.getsize(check) > 1000
+    ch = {s['name']: s['chainage'] for s in m['signals']}
+    assert ch == {'S1': -655.0, 'S3': 345.0, 'S5': 245.0, 'S2': 605.0, 'S4': -595.0, 'DSH09': 425.0}
+    xo = {p['gear']: sorted((e['point'], e['line'], e['chainage']) for e in p['ends']) for p in m['points']}
+    assert xo == {'101/102': [('101', 'L2', -450.0), ('102', 'L3', -300.0)],
+                  '103/104': [('103', 'L2', 400.0), ('104', 'L3', 300.0)]}
+    assert m['ch_table'] == [{'ch': 'CH1', 'points': ['101', '102']}, {'ch': 'CH2', 'points': ['103', '104']}]
+    assert m['overlaps'] == [{'signal': 'S5', 'name': 'OV1 5', 'to': 'dead end', 'length': 200.0, 'tracks': ['104T'],
+                              'points_normal': ['103/104'], 'points_reverse': []}]
 
 
-def test_sip_ai_is_off_by_default(monkeypatch, tst_pdf, tmp_path):
-    from rax_disp_logic_optimised.movements import sip_ai
-    monkeypatch.delenv('RAX_SIP_AI', raising=False)
-    assert not sip_ai.enabled() and 'RAX_SIP_AI' in sip_ai.why_disabled()
-    with pytest.raises(RuntimeError, match='off on this server'):
-        run(str(tmp_path / 'o'), sip_pdf=tst_pdf)
+def test_sip_lines_and_signals(sip_model):
+    m, _ = sip_model
+    assert [(ln['id'], ln['traffic'], ln['left_end']['type'], ln['right_end']['type']) for ln in m['lines']] == \
+        [('L1', 'left', 'block', 'block'), ('L2', 'right', 'block', 'block'), ('L3', 'right', 'line end', 'dead end')]
+    names = [[t['name'] for t in ln['tracks']] for ln in m['lines']]
+    assert names[0] == ['11T', '12T', '13T'] and names[1] == ['1T', '101T', '3T', '103T', '5T'] and names[2][1:] == ['6T', '104T']
+    sig = {s['name']: (s['kind'], s['line'], s['reads'], s['starts_movements']) for s in m['signals']}
+    assert sig == {'S1': ('home', 'L2', 'right', True), 'S3': ('advanced starter', 'L2', 'right', True),
+                   'S5': ('starter', 'L3', 'right', True), 'S2': ('home', 'L1', 'left', True),
+                   'S4': ('advanced starter', 'L1', 'left', True), 'DSH09': ('stop board', 'L3', 'right', False)}
+    assert {'line': 'L3', 'signals': ['S1']} in m['route_arrows']
+
+
+def test_sip_movements(sip_model):
+    m, _ = sip_model
+    res = analyse(copy.deepcopy(m))
+    got = {(x['frm'], x['to'], tuple(x['points'])) for x in res['movements']}
+    assert got == {('S1', 'S3', (('101/102', 'N'),)), ('S1', 'S5', (('101/102', 'R'),)), ('S2', 'S4', ()),
+                   ('S3', 'block right', (('103/104', 'N'),)), ('S4', 'block left', ()), ('S5', 'block right', (('103/104', 'R'),))}
+    assert by_route(res)[('S1', 'S5')]['tracks'] == ['101T', '102T', '6T']
+
+
+def test_sip_parsing_helpers():
+    from rax_disp_logic_optimised.movements import sip_scan as SS
+    assert SS.parse_strip_name('$12,14') == ('signal', ['S12', 'S14'])
+    assert SS.parse_strip_name('S16,SH8') == ('signal', ['S16', 'SH8'])
+    assert SS.parse_strip_name('DSH-03,04') == ('signal', ['DSH03', 'DSH04'])
+    assert SS.parse_strip_name('—PTNo.115_') == ('point', ['115'])
+    assert SS.parse_strip_name('DIEND')[0] == 'dead end' and SS.parse_strip_name('D/END')[0] == 'dead end'
+    assert SS.parse_strip_name('=M L.No.1 & 2')[0] == 'fouling mark'
+    assert SS.parse_strip_name('L.C.92') == ('lc gate', ['92'])
+    assert SS._value('463.50.') == 463.5 and SS._value('46350') == 463.5 and SS._value('abc') is None
+    assert SS.norm_signal('Co.46') == 'CO46' and SS.norm_signal('GS -4') == 'GS4'
 
 
 def test_cli(tst_pdf, tmp_path, capsys):
@@ -246,7 +255,6 @@ def test_cli(tst_pdf, tmp_path, capsys):
 def client(tmp_path, monkeypatch):
     pytest.importorskip('fastapi')
     pytest.importorskip('httpx')
-    monkeypatch.delenv('RAX_SIP_AI', raising=False)
     from fastapi.testclient import TestClient
     from rax_disp_logic_optimised.server.app import create_app
     from rax_disp_logic_optimised.server.config import ServerConfig
@@ -261,7 +269,6 @@ def test_server_page_and_runs(client, tst_pdf, tmp_path):
     assert 'href="/movements"' in client.get('/').text and 'href="/movements"' in client.get('/bindings').text
     h = {'Authorization': 'Bearer k'}
     assert client.get('/api/movements/info').status_code == 401
-    assert client.get('/api/movements/info', headers=h).json()['ai'] is False
     with open(tst_pdf, 'rb') as f:
         r = client.post('/api/movements/run', headers=h, data={'source': 'mini', 'station': 'TST'},
                         files={'pdf': ('TST_SIP.pdf', f.read(), 'application/pdf')})
@@ -276,10 +283,22 @@ def test_server_page_and_runs(client, tst_pdf, tmp_path):
     r = client.post('/api/movements/run', headers=h, data={'source': 'model'}, files={'model': ('m.json', mp.read_bytes())})
     assert r.status_code == 200 and r.json()['movements'] == 7
     assert len(client.get('/api/movements/runs', headers=h).json()) == 2
-    with open(tst_pdf, 'rb') as f:
-        r = client.post('/api/movements/run', headers=h, data={'source': 'sip', 'send_to_ai': 'yes'},
-                        files={'pdf': ('s.pdf', f.read())})
-    assert r.status_code == 403 and 'RAX_SIP_AI' in r.json()['detail']
+
+
+def test_server_reads_a_sip(client, sip_scan_pdf):
+    h = {'Authorization': 'Bearer k'}
+    with open(sip_scan_pdf, 'rb') as f:
+        r = client.post('/api/movements/run', headers=h, data={'source': 'sip', 'station': 'TST'},
+                        files={'pdf': ('TST_SIP.pdf', f.read(), 'application/pdf')})
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j['movements'] == 6 and 'TST_SIP_check.png' in j['files'] and 'TST_CH.csv' in j['files']
+    info = client.get('/api/movements/info', headers=h).json()
+    assert info['sip'] is _sip_ok()
+    if not info['sip']:
+        with open(tst_pdf, 'rb') as f:
+            r = client.post('/api/movements/run', headers=h, data={'source': 'sip'}, files={'pdf': ('s.pdf', f.read())})
+        assert r.status_code == 503
     assert client.post('/api/movements/run', headers=h, data={'source': 'mini'}).status_code == 400
     assert client.delete(f"/api/movements/runs/{j['id']}", headers=h).status_code == 204
     assert client.get(f"/api/movements/runs/{j['id']}/files/TST_model.json", headers=h).status_code == 404

@@ -88,7 +88,7 @@
     <div class="src">
       <label><input type="radio" name="source" value="mini" checked> Mini diagram (vector PDF)</label>
       <label><input type="radio" name="source" value="model"> Station model (JSON, corrected)</label>
-      <label><input type="radio" name="source" value="sip" id="srcsip"> Scanned SIP – read by Claude</label>
+      <label><input type="radio" name="source" value="sip" id="srcsip"> SIP (scanned or CAD PDF)</label>
     </div>
     <div class="grid">
       <span class="n">01</span><label for="pdf" id="pdflabel">Mini diagram (PDF)</label>
@@ -182,7 +182,7 @@ if (LOGIN) {
     .catch(() => {});
 }
 
-let info = { ai: false, ai_note: '' };
+let info = { sip: true, sip_note: '' };
 const src = () => document.querySelector('input[name=source]:checked').value;
 function showSource() {
   const s = src();
@@ -191,11 +191,12 @@ function showSource() {
   const box = $('aibox');
   if (s === 'sip') {
     box.style.display = '';
-    box.innerHTML = info.ai
-      ? 'The drawing is sent to Anthropic\'s API (' + esc(info.ai_model) + ') and read into a station model. Reading takes several minutes. ' +
-        'Every value is a draft to check against the drawing; correct the *_model.json and run it again as "Station model".' +
-        '<br><label><input type="checkbox" id="aiok"> Send this drawing to Anthropic\'s API</label>'
-      : esc(info.ai_note);
+    box.innerHTML = info.sip
+      ? 'The SIP is read on this server with image processing and OCR (no AI, nothing sent out): the chainage strip, ' +
+        'running lines, joints, track circuits, points, signals and their direction, route arrows, overlap and CH tables. ' +
+        'Reading takes about a minute. Check *_SIP_check.png (what was read, drawn over the SIP) and the questions below; ' +
+        'correct the *_model.json and run it again as "Station model" if anything is wrong.'
+      : esc(info.sip_note);
   } else box.style.display = 'none';
 }
 document.querySelectorAll('input[name=source]').forEach(r => r.onchange = showSource);
@@ -208,14 +209,10 @@ $('f').onsubmit = async ev => {
   fd.append('source', s); fd.append('page', $('page').value || '1'); fd.append('station', $('station').value.trim());
   if (s !== 'model') { if (!$('pdf').files[0]) return show($('msg'), 'err', 'Choose the PDF (field 01).'); fd.append('pdf', $('pdf').files[0]); }
   else { if (!$('model').files[0]) return show($('msg'), 'err', 'Choose the station model JSON (field 03).'); fd.append('model', $('model').files[0]); }
-  if (s === 'sip') {
-    if (!info.ai) return show($('msg'), 'err', info.ai_note);
-    if (!$('aiok') || !$('aiok').checked) return show($('msg'), 'err', 'Tick "Send this drawing to Anthropic\'s API" first.');
-    fd.append('send_to_ai', 'yes');
-  }
+  if (s === 'sip' && !info.sip) return show($('msg'), 'err', info.sip_note);
   if ($('chainage').files[0]) fd.append('chainage', $('chainage').files[0]);
   $('runbtn').disabled = true;
-  show($('msg'), 'info', s === 'sip' ? 'Reading the SIP with Claude – this can take several minutes…' : 'Working out the movements…');
+  show($('msg'), 'info', s === 'sip' ? 'Reading the SIP – this takes about a minute…' : 'Working out the movements…');
   try {
     const r = await api('/api/movements/run', { method: 'POST', body: fd });
     show($('msg'), r.problems && r.problems.length ? 'err' : 'ok',

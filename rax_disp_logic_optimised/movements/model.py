@@ -3,7 +3,7 @@ Station model: the layout, gears, chainage and overlaps of one station, in one J
 
 All three ways in produce this model, and all analysis starts from it:
 * a vector mini diagram (from_mini.py) with an optional chainage file;
-* a scanned SIP read by Claude (sip_ai.py), when that is switched on;
+* a SIP, scanned or CAD, read with image processing and OCR (sip_scan.py);
 * a model JSON written or corrected by hand (the model of an earlier run, edited).
 
 Positions: every line, track, point end and signal has an ``at`` value on one left-to-right
@@ -28,7 +28,7 @@ NUM_OR_NULL = {'anyOf': [{'type': 'number'}, {'type': 'null'}]}
 _END = {'type': 'object', 'additionalProperties': False, 'required': ['type', 'name'],
         'properties': {'type': {'type': 'string', 'enum': END_TYPES}, 'name': {'type': 'string'}}}
 
-# JSON schema of the model (also used to constrain Claude's answer)
+# JSON schema of the model
 SCHEMA: Dict = {
     'type': 'object', 'additionalProperties': False,
     'required': ['station', 'lines', 'points', 'signals', 'overlaps', 'route_arrows', 'ch_table',

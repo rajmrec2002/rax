@@ -1,5 +1,50 @@
 # Changes
 
+## 3.5.0 – Movements: station model, every movement and which can run together
+
+* **New: "Movements" tab on the server web page** (`/movements`) and the `rax-movements` command.
+  From a station's drawing they build a **station model** and work out every movement, and which
+  pairs of movements can run at the same time.
+  * **The station model:** lines, track circuits, points and crossovers, signals with the way they
+    read, stop boards, chainage, SIP overlaps, route arrows and the CH table, in one JSON format
+    (`movements/model.py`).
+  * **Three ways to build it:**
+    * a vector **mini diagram** (the S-99 reader), with the chainage from a GR_NO / GR_CH file;
+    * a **corrected model JSON** from an earlier run;
+    * a **scanned SIP read by Claude**. This is optional and off unless the server owner sets
+      `RAX_SIP_AI=1` and gives an Anthropic API key, because it sends the drawing to Anthropic's
+      API. It needs `pip install "rax-logic[ai]"`. The drawing is rendered at full resolution
+      and sent as tiles. The answer is constrained to the model's JSON schema and checked before
+      use, and the prompt is `movements/sip_prompt.md`.
+  * **Movements:** taken from every signal in the direction it reads, with these rules:
+    * facing points are taken both ways and trailing points must lie for the line;
+    * no running into dead ends, and no crossing to another line and back;
+    * train routes may leave into a block section only where the line's traffic runs that way;
+    * shunt routes end at a signal or a stop board, and stop boards start nothing;
+    * where the model has route arrows, a movement onto a line they do not name is left out.
+  * **Pairs:**
+    * conflict, with the reasons: same post, points N v R in route or overlap, shared track
+      circuit, a route over the other's overlap, the same overlap, or the same block section;
+    * run-through: one train;
+    * simultaneous: two trains.
+
+    Alternative overlaps (OV1 / OV2) are kept as alternatives, and the overlap a pair needs is
+    named. The largest sets that can all run together are found, for all movements and for trains
+    only.
+  * **Outputs:**
+    * `*_CH.csv`, which loads as the dispensation app's chainage file;
+    * `*_draft_TOC.xlsx`, with the route and overlap columns in the app's TOC format and marked
+      draft;
+    * `*_movements.xlsx`: summary, movements, colour matrix, pairs, largest sets, signals, points,
+      tracks, chainage;
+    * `*_diagram.svg`, a clean diagram with chainage;
+    * `*_model.json` and `*_results.json`.
+* Checked on a real four-line station (mini diagram plus its SIP's chainage, overlaps and stop
+  boards): the same movements, pairs and largest sets as worked out by hand. Station drawings are
+  not in the repository; the tests use made-up stations only.
+* Mini diagram reader: no longer stops on a signal over a line with no track circuits.
+* Dispensation jobs, the desktop app and the command-line client are unchanged.
+
 ## 3.4.0 – S-99 bindings from the contact sheet and the mini diagram
 
 * **New: "S-99 Bindings" tab on the server web page** (`/bindings`), next to

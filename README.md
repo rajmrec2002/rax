@@ -98,6 +98,38 @@ Station contact sheets and drawings are not kept in this repository; on the
 server they stay under `<data_dir>/bindings/` and are removed after
 `keep_days`, like the jobs.
 
+## Movements and simultaneous movements (SIP / mini diagram)
+
+The **Movements** tab (`http://<server>:8765/movements`) or `rax-movements` works out every
+movement of a station from its drawing, and which movements can run at the same time. It also
+writes the chainage file and a draft TOC for the dispensation work.
+
+Choose one of three ways in:
+
+| Source | What it needs | Notes |
+|---|---|---|
+| Mini diagram | the vector PDF and its page, plus the chainage file (GR_NO, GR_CH) | read automatically; shunt signals and overlaps are often not drawn, so add them in the model JSON |
+| Station model | the `*_model.json` of an earlier run, corrected | the usual second run: fix signals, stop boards, overlaps and route arrows, then run again |
+| Scanned SIP | the SIP PDF; the server needs `RAX_SIP_AI=1`, an Anthropic API key and `pip install "rax-logic[ai]"` | off by default, because the drawing is sent to Anthropic's API; you tick a box to confirm each time |
+
+Outputs:
+
+| File | Contents |
+|---|---|
+| `STN_CH.csv` | chainage of every signal and point (signed metres from the station building), for field 16 / `--chainage` |
+| `STN_draft_TOC.xlsx` | one row per movement and overlap, in the app's TOC columns (route and overlap only), marked DRAFT |
+| `STN_movements.xlsx` | movements, a colour matrix (S / S* / C / R, with the reason as a note), all pairs, largest sets, signals, points, tracks, chainage |
+| `STN_diagram.svg` | a clean diagram: lines, track circuits, points, signals and stop boards, with chainage |
+| `STN_model.json` / `STN_results.json` | the model (edit it and run again) and the full results |
+
+```bash
+rax-movements --mini BOOK.pdf --page 12 --chainage STN_CH.csv --station STN -o out/
+rax-movements --model out/STN_model.json -o out2/
+```
+
+This is a planning and checking aid, not a safety document: the signed selection table and the
+interlocking rule.
+
 ## .deb packages (Ubuntu / Debian)
 
 Build installable packages once, then install them on any number of PCs with
@@ -291,7 +323,7 @@ app no longer leaves gaps silently:
 
 ```bash
 pip install -e ".[all]"
-make test          # 113 tests
+make test          # 126 tests
 make server        # http://127.0.0.1:8765
 make run           # desktop app
 ```

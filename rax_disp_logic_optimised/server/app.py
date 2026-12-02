@@ -15,6 +15,7 @@ FastAPI application: web page at /, REST API under /api.
     POST   /api/logout
     GET    /api/me                          who is logged in
     /bindings, /api/bindings/...            S-99 bit bindings (see bindings_api.py)
+    /movements, /api/movements/...          station movements and simultaneous movements (see movements_api.py)
 
 Login: once the administrator has created user accounts (rax-server user
 add), every /api call except health and login needs
@@ -275,5 +276,7 @@ def create_app(cfg: Optional[ServerConfig] = None) -> FastAPI:
 
     from .bindings_api import register as register_bindings
     register_bindings(app, cfg, auth, read_upload, __version__, login_required)
+    from .movements_api import register as register_movements
+    register_movements(app, cfg, auth, read_upload, __version__, login_required)
 
     return app
